@@ -39,6 +39,26 @@
                    required>
         </div>
 
+	<fieldset class="search-filters">
+
+	    <legend>Дополнительные параметры</legend>
+
+	    <div class="filter-grid">
+
+	        {% for field in filter_form %}
+
+	            <div class="form-group">
+	                {{ field.label_tag }}
+	                {{ field }}
+	                {{ field.errors }}
+	            </div>
+
+	        {% endfor %}
+
+	    </div>
+
+	</fieldset>
+
         <button type="submit">Найти билеты</button>
 
     </form>

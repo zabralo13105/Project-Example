@@ -19,7 +19,7 @@ def get_sample_flights():
         },
         {
             "id": 2,
-            "airline": "Demo Air",
+            "airline": "Sky Demo",
             "flight_number": "DA102",
             "departure_airport": "Москва (VKO)",
             "arrival_airport": "Казань (KZN)",

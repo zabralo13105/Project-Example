@@ -299,3 +299,40 @@ body {
         gap: 20px;
     }
 }
+
+.search-filters {
+    flex: 1 1 100%;
+    min-width: 0;
+    border: 1px solid #d5dce5;
+    border-radius: 8px;
+    padding: 20px;
+    text-align: left;
+}
+
+.search-filters legend {
+    color: #172b4d;
+    font-weight: bold;
+    padding: 0 10px;
+}
+
+.filter-grid {
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fit, minmax(180px, 1fr)
+    );
+    gap: 20px;
+}
+
+.filter-grid .form-group {
+    min-width: 0;
+}
+
+.form-group select {
+    width: 100%;
+    padding: 14px;
+    border: 1px solid #aeb8c5;
+    border-radius: 6px;
+    background-color: white;
+    color: #172b4d;
+    font-size: 16px;
+}
