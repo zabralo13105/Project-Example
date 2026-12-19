@@ -1,0 +1,44 @@
+{% extends "flights/base.html" %}
+
+{% block title %}Рейс {{ flight.flight_number }} — SkyBooking{% endblock %}
+
+{% block content %}
+
+<section class="detail-container">
+
+    <a href="{% url 'home' %}">← Вернуться к поиску</a>
+
+    <h1>Рейс {{ flight.flight_number }}</h1>
+
+    <div class="detail-card">
+
+        <h2>{{ flight.airline }}</h2>
+
+        <div class="flight-route">
+            <div>
+                <h2>{{ flight.departure_time }}</h2>
+                <p>{{ flight.departure_airport }}</p>
+            </div>
+
+            <span>→</span>
+
+            <div>
+                <h2>{{ flight.arrival_time }}</h2>
+                <p>{{ flight.arrival_airport }}</p>
+            </div>
+        </div>
+
+        <div class="detail-info">
+            <p>Дата вылета: {{ flight.departure_date|date:"d.m.Y" }}</p>
+            <p>Свободных мест: {{ flight.seats_available }}</p>
+        </div>
+
+        <p class="flight-price">{{ flight.price }} ₽</p>
+
+        <p>Демонстрационные данные</p>
+
+    </div>
+
+</section>
+
+{% endblock %}

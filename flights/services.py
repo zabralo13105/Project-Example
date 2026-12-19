@@ -1,5 +1,13 @@
 from .sample_data import get_sample_flights
 
+def get_flight_by_id(flight_id):
+    flights = get_sample_flights()
+
+    for flight in flights:
+        if flight["id"] == flight_id:
+            return flight
+
+    return None
 
 def search_flights(departure, arrival, departure_date):
     flights = get_sample_flights()

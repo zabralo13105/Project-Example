@@ -1,7 +1,21 @@
 from datetime import date
 from django.shortcuts import render
 from .services import search_flights
+from django.http import Http404
+from .services import get_flight_by_id
 
+
+def flight_detail(request, flight_id):
+    flight = get_flight_by_id(flight_id)
+
+    if flight is None:
+        raise Http404("Рейс не найден")
+
+    context = {
+        "flight": flight,
+    }
+
+    return render(request, "flights/detail.html", context)
 
 def home(request):
     departure = request.GET.get("departure_airport", "").strip()
