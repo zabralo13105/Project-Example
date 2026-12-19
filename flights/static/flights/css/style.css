@@ -111,3 +111,65 @@ body {
         width: 100%;
     }
 }
+
+.results {
+    max-width: 1150px;
+    margin: 40px auto;
+    padding: 0 25px;
+}
+
+.results h2 {
+    margin-bottom: 20px;
+}
+
+.flight-card {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 25px;
+
+    background-color: white;
+    padding: 25px;
+    margin-top: 20px;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.06);
+}
+
+.flight-route {
+    display: flex;
+    align-items: center;
+    gap: 25px;
+}
+
+.flight-route strong {
+    font-size: 24px;
+}
+
+.flight-card p {
+    margin-top: 5px;
+}
+
+.flight-price {
+    font-size: 26px;
+    font-weight: bold;
+    color: #1764c0;
+}
+
+.error-message {
+    padding: 20px;
+    background-color: #fee2e2;
+    color: #991b1b;
+    border-radius: 8px;
+}
+
+@media (max-width: 600px) {
+    .flight-card {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .flight-route {
+        flex-wrap: wrap;
+    }
+}

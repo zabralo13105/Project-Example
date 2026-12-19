@@ -56,4 +56,63 @@
 
 </section>
 
+{% if searched %}
+
+<section class="results">
+
+    {% if error %}
+
+        <p class="error-message">{{ error }}</p>
+
+    {% elif flights %}
+
+        <h2>Найденные рейсы: {{ flights|length }}</h2>
+        <p>Демонстрационные данные</p>
+
+        {% for flight in flights %}
+
+            <article class="flight-card">
+
+                <div>
+                    <h3>{{ flight.airline }}</h3>
+                    <p>Рейс {{ flight.flight_number }}</p>
+                </div>
+
+                <div class="flight-route">
+                    <div>
+                        <strong>{{ flight.departure_time }}</strong>
+                        <p>{{ flight.departure_airport }}</p>
+                    </div>
+
+                    <span>→</span>
+
+                    <div>
+                        <strong>{{ flight.arrival_time }}</strong>
+                        <p>{{ flight.arrival_airport }}</p>
+                    </div>
+                </div>
+
+                <div>
+                    <p class="flight-price">
+                        {{ flight.price }} ₽
+                    </p>
+
+                    <p>Свободных мест: {{ flight.seats_available }}</p>
+                </div>
+
+            </article>
+
+        {% endfor %}
+
+    {% else %}
+
+        <h2>Рейсы не найдены</h2>
+        <p>Попробуйте изменить параметры поиска.</p>
+
+    {% endif %}
+
+</section>
+
+{% endif %}
+
 {% endblock %}
