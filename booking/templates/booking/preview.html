@@ -1,0 +1,73 @@
+{% extends "flights/base.html" %}
+
+{% block title %}Бронирование — SkyBooking{% endblock %}
+
+{% block content %}
+
+<section class="detail-container">
+
+    <a href="{% url 'flight_detail' flight.id %}">
+        ← Вернуться к рейсу
+    </a>
+
+    <h1>Бронирование авиабилета</h1>
+
+    <div class="detail-card">
+
+        <h2>Рейс {{ flight.flight_number }}</h2>
+
+        <div class="detail-info">
+
+            <p>Авиакомпания: {{ flight.airline }}</p>
+
+            <p>
+                Маршрут:
+                {{ flight.departure_airport }}
+                →
+                {{ flight.arrival_airport }}
+            </p>
+
+            <p>Дата: {{ flight.departure_date|date:"d.m.Y" }}</p>
+            <p>Время отправления: {{ flight.departure_time }}</p>
+            <p>Количество билетов: 1</p>
+
+        </div>
+
+        <p class="flight-price">
+            Итого: {{ flight.price }} ₽
+        </p>
+
+        <br>
+
+        {% if not available %}
+
+            <p class="error-message">
+                Рейс недоступен для бронирования.
+            </p>
+
+        {% elif checked %}
+
+            <h3>Проверка пройдена</h3>
+
+            <p>На рейсе есть свободные места.</p>
+            <p>Бронирование не создано: база данных пока не подключена.</p>
+
+        {% else %}
+
+            <form method="POST">
+
+                {% csrf_token %}
+
+                <button class="button-link" type="submit">
+                    Проверить возможность бронирования
+                </button>
+
+            </form>
+
+        {% endif %}
+
+    </div>
+
+</section>
+
+{% endblock %}
