@@ -1,12 +1,59 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Поиск авиабилетов</title>
-</head>
-<body>
-    <h1>Поиск авиабилетов</h1>
-    <p>Найдите подходящий рейс для вашего путешествия.</p>
-</body>
-</html>
+{% extends "flights/base.html" %}
+
+{% block title %}SkyBooking — поиск авиабилетов{% endblock %}
+
+{% block content %}
+
+<section class="hero">
+    <h1>Найдите свой следующий рейс</h1>
+    <p>Поиск и бронирование авиабилетов</p>
+
+    <form class="search-form" method="GET" action="{% url 'home' %}">
+
+        <div class="form-group">
+            <label for="departure">Откуда</label>
+            <input id="departure"
+                   type="text"
+                   name="departure_airport"
+                   placeholder="Москва"
+                   value="{{ departure_airport }}"
+                   required>
+        </div>
+
+        <div class="form-group">
+            <label for="arrival">Куда</label>
+            <input id="arrival"
+                   type="text"
+                   name="arrival_airport"
+                   placeholder="Казань"
+                   value="{{ arrival_airport }}"
+                   required>
+        </div>
+
+        <div class="form-group">
+            <label for="date">Дата вылета</label>
+            <input id="date"
+                   type="date"
+                   name="departure_date"
+                   value="{{ departure_date }}"
+                   required>
+        </div>
+
+        <button type="submit">Найти билеты</button>
+
+    </form>
+
+    {% if departure_airport and arrival_airport and departure_date %}
+        <div class="search-summary">
+            <p>
+                Параметры поиска:
+                {{ departure_airport }} → {{ arrival_airport }},
+                {{ departure_date }}
+            </p>
+            <p>Поиск рейсов пока не подключён.</p>
+        </div>
+    {% endif %}
+
+</section>
+
+{% endblock %}
