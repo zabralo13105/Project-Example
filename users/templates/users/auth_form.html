@@ -1,0 +1,68 @@
+{% extends "flights/base.html" %}
+
+{% block title %}{{ title }} — SkyBooking{% endblock %}
+
+{% block content %}
+
+<section class="auth-container">
+
+    <div class="auth-card">
+
+        <h1>{{ title }}</h1>
+
+        <p class="notice">
+            Демонстрационный режим. Используйте вымышленные данные.
+        </p>
+
+        {% if checked %}
+            <p class="success-message">
+                Форма заполнена корректно.
+                Пользовательские данные не сохранены.
+            </p>
+        {% endif %}
+
+        <form class="auth-form" method="POST">
+
+            {% csrf_token %}
+
+            {{ form.non_field_errors }}
+
+            {% for field in form %}
+
+                <div class="form-group">
+                    {{ field.label_tag }}
+                    {{ field }}
+                    {{ field.errors }}
+                </div>
+
+            {% endfor %}
+
+            <button type="submit" class="button-link">
+                Проверить форму
+            </button>
+
+        </form>
+
+        {% if mode == "register" %}
+
+            <p class="auth-footer">
+                Уже есть аккаунт?
+                <a href="{% url 'users:login' %}">Войти</a>
+            </p>
+
+        {% else %}
+
+            <p class="auth-footer">
+                Нет аккаунта?
+                <a href="{% url 'users:register' %}">
+                    Зарегистрироваться
+                </a>
+            </p>
+
+        {% endif %}
+
+    </div>
+
+</section>
+
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "flights/base.html" %}
+
+{% block title %}Личный кабинет — SkyBooking{% endblock %}
+
+{% block content %}
+
+<section class="detail-container">
+
+    <h1>Личный кабинет</h1>
+
+    <div class="detail-card">
+
+        <h2>Профиль пользователя</h2>
+
+        <p class="notice">
+            Демонстрационная страница личного кабинета.
+            Авторизация пока не подключена.
+        </p>
+
+        <a class="button-link"
+           href="{% url 'users:login' %}">
+            Войти
+        </a>
+
+    </div>
+
+    <br>
+
+    <div class="detail-card">
+
+        <h2>Мои бронирования</h2>
+
+        <p class="notice">
+            История бронирований будет доступна после
+            подключения базы данных и авторизации.
+        </p>
+
+        <a class="button-link" href="{% url 'home' %}">
+            Найти авиабилеты
+        </a>
+
+    </div>
+
+</section>
+
+{% endblock %}

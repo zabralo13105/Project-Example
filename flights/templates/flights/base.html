@@ -15,9 +15,32 @@
 
     <header class="header">
         <nav class="navbar">
-            <a href="{% url 'home' %}" class="logo">SkyBooking</a>
-            <a href="{% url 'home' %}">Поиск билетов</a>
-        </nav>
+
+             <a href="{% url 'home' %}" class="logo">
+                 SkyBooking
+             </a>
+
+	    <div class="nav-links">
+
+	        <a href="{% url 'home' %}">
+	            Поиск билетов
+	        </a>
+
+	        <a href="{% url 'users:account' %}">
+	            Личный кабинет
+	        </a>
+
+	        <a href="{% url 'users:login' %}">
+	            Войти
+	        </a>
+
+	        <a href="{% url 'users:register' %}">
+	            Регистрация
+	        </a>
+
+	    </div>
+
+	</nav>
     </header>
 
     <main>
