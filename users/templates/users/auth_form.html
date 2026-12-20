@@ -10,17 +10,6 @@
 
         <h1>{{ title }}</h1>
 
-        <p class="notice">
-            Демонстрационный режим. Используйте вымышленные данные.
-        </p>
-
-        {% if checked %}
-            <p class="success-message">
-                Форма заполнена корректно.
-                Пользовательские данные не сохранены.
-            </p>
-        {% endif %}
-
         <form class="auth-form" method="POST">
 
             {% csrf_token %}
@@ -37,9 +26,13 @@
 
             {% endfor %}
 
-            <button type="submit" class="button-link">
-                Проверить форму
-            </button>
+	<button type="submit" class="button-link">
+	    {% if mode == "register" %}
+	        Зарегистрироваться
+	    {% else %}
+	        Войти
+	    {% endif %}
+	</button>
 
         </form>
 

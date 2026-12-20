@@ -12,34 +12,58 @@
 
         <h2>Профиль пользователя</h2>
 
-        <p class="notice">
-            Демонстрационная страница личного кабинета.
-            Авторизация пока не подключена.
-        </p>
-
-        <a class="button-link"
-           href="{% url 'users:login' %}">
-            Войти
-        </a>
+        <p>Имя: {{ user.username }}</p>
+        <p>Электронная почта: {{ user.email }}</p>
 
     </div>
 
     <br>
 
-    <div class="detail-card">
+    <h2>Мои бронирования</h2>
 
-        <h2>Мои бронирования</h2>
+    {% for booking in bookings %}
 
-        <p class="notice">
-            История бронирований будет доступна после
-            подключения базы данных и авторизации.
-        </p>
+        <div class="detail-card">
 
-        <a class="button-link" href="{% url 'home' %}">
-            Найти авиабилеты
-        </a>
+            <h3>Рейс {{ booking.flight.flight_number }}</h3>
 
-    </div>
+            <p>
+                Авиакомпания:
+                {{ booking.flight.airline.name }}
+            </p>
+
+            <p>
+                {{ booking.flight.departure_city }}
+                →
+                {{ booking.flight.arrival_city }}
+            </p>
+
+            <p>
+                Дата вылета:
+                {{ booking.flight.departure_time|date:"d.m.Y H:i" }}
+            </p>
+
+            <p>Стоимость: {{ booking.price }} ₽</p>
+
+            <p>Статус: {{ booking.get_status_display }}</p>
+
+            <a href="{% url 'flight_detail' booking.flight.id %}">
+                Подробнее о рейсе
+            </a>
+
+        </div>
+
+        <br>
+
+    {% empty %}
+
+        <p>У вас пока нет бронирований.</p>
+
+    {% endfor %}
+
+    <a class="button-link" href="{% url 'home' %}">
+        Найти авиабилеты
+    </a>
 
 </section>
 
