@@ -104,7 +104,6 @@ flowchart LR
 
 Необходимо установить:
 
-- Git.
 - Python 3.10 с поддержкой venv.
 - Docker.
 - Docker Compose.
