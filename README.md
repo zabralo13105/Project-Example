@@ -93,7 +93,7 @@ flowchart LR
 ## Документация
 
 - [Техническое задание](docs/database/ISSpecs.xml)
-- [DTD преподавателя](docs/database/ISSpecs.dtd)
+- [DTD из требований](docs/database/ISSpecs.dtd)
 - [ER-диаграмма](docs/database/ER.md)
 - [User Stories](docs/database/user_stories.md)
 - [Описание транзакций](docs/database/transactions.md)
