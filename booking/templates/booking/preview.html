@@ -39,31 +39,25 @@
 
         <br>
 
-        {% if not available %}
+	{% if not available %}
 
-            <p class="error-message">
-                Рейс недоступен для бронирования.
-            </p>
+	    <p class="error-message">
+	        Рейс недоступен для бронирования.
+	    </p>
 
-        {% elif checked %}
+	{% else %}
 
-            <h3>Проверка пройдена</h3>
+	    <form method="POST">
 
-            <p>На рейсе есть свободные места.</p>
+	        {% csrf_token %}
 
-        {% else %}
+	        <button class="button-link" type="submit">
+	            Подтвердить бронирование
+	        </button>
 
-            <form method="POST">
+	    </form>
 
-                {% csrf_token %}
-
-                <button class="button-link" type="submit">
-                    Проверить возможность бронирования
-                </button>
-
-            </form>
-
-        {% endif %}
+	{% endif %}
 
     </div>
 

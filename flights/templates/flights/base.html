@@ -54,12 +54,25 @@
 
 		</div>
 
-	    </div>
-
 	</nav>
     </header>
 
     <main>
+	{% if messages %}
+
+	    <div class="detail-container">
+
+	        {% for message in messages %}
+
+	            <p class="{% if message.tags == 'error' %}error-message{% else %}success-message{% endif %}">
+	                {{ message }}
+	            </p>
+
+	        {% endfor %}
+
+	    </div>
+
+	{% endif %}
         {% block content %}
         {% endblock %}
     </main>

@@ -9,6 +9,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from booking.models import Booking
 from .forms import LoginForm, RegistrationForm
+from django.utils import timezone
 
 
 @sensitive_post_parameters("password1", "password2")
@@ -88,5 +89,6 @@ def account(request):
     ).order_by("-booking_date")
 
     return render(request, "users/account.html", {
-        "bookings": bookings
+        "bookings": bookings,
+        "now": timezone.now()
     })

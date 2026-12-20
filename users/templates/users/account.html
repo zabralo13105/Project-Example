@@ -47,6 +47,21 @@
 
             <p>Статус: {{ booking.get_status_display }}</p>
 
+	    {% if booking.status == "confirmed" and booking.flight.departure_time > now %}
+
+	        <form method="POST"
+	              action="{% url 'booking:cancel' booking.id %}">
+
+	            {% csrf_token %}
+
+	            <button type="submit" class="button-link">
+	                Отменить бронирование
+	            </button>
+
+	        </form>
+
+	    {% endif %}
+
             <a href="{% url 'flight_detail' booking.flight.id %}">
                 Подробнее о рейсе
             </a>
