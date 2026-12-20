@@ -51,6 +51,12 @@ class Booking(models.Model):
                 condition=models.Q(price__gte=0),
                 name="booking_price_positive"
             ),
+	    models.CheckConstraint(
+ 	         condition=models.Q(
+	            status__in=["confirmed", "cancelled"]
+                 ),
+                 name="booking_valid_status"
+            ),
         ]
 
     def __str__(self):

@@ -82,6 +82,12 @@ class Flight(models.Model):
                 fields=["airline", "flight_number", "departure_time"],
                 name="unique_flight_departure"
             ),
+            models.CheckConstraint(
+	        condition=models.Q(
+	            status__in=["scheduled", "cancelled", "completed"]
+	        ),
+	        name="flight_valid_status"
+	    ),
         ]
 
     def __str__(self):
