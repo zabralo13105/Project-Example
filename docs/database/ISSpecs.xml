@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE ISSPECS SYSTEM "ISSpecs.dtd">
+
+<ISSPECS>
+
+    <DESCRIPTION>
+        <TITLE>SkyBooking</TITLE>
+
+        <SUBJ>
+            Информационная система поиска и бронирования
+            авиабилетов. Система позволяет искать авиарейсы,
+            создавать бронирования, просматривать и отменять их.
+            Оплата билетов и подключение к реальным
+            авиакомпаниям не предусмотрены.
+        </SUBJ>
+    </DESCRIPTION>
+
+
+    <DATA>
+
+        <ENTITY ent_id="users">
+            <PROPERTY>Пользователи системы</PROPERTY>
+            <PROPERTY>id — BIGINT, первичный ключ</PROPERTY>
+            <PROPERTY>username — VARCHAR(150), уникальное имя</PROPERTY>
+            <PROPERTY>email — VARCHAR(254), уникальная почта</PROPERTY>
+            <PROPERTY>password — VARCHAR(128), данные хеша пароля</PROPERTY>
+            <PROPERTY>
+                Дополнительные технические поля и связи
+                предоставляются системой авторизации Django.
+            </PROPERTY>
+        </ENTITY>
+
+        <ENTITY ent_id="airlines">
+            <PROPERTY>Авиакомпании</PROPERTY>
+            <PROPERTY>id — BIGINT, первичный ключ</PROPERTY>
+            <PROPERTY>name — VARCHAR(100), название компании</PROPERTY>
+            <PROPERTY>country — VARCHAR(100), страна регистрации</PROPERTY>
+            <PROPERTY>code — VARCHAR(3), уникальный код компании</PROPERTY>
+        </ENTITY>
+
+        <ENTITY ent_id="flights">
+            <PROPERTY>Авиарейсы</PROPERTY>
+            <PROPERTY>id — BIGINT, первичный ключ</PROPERTY>
+            <PROPERTY>airline_id — внешний ключ авиакомпании</PROPERTY>
+            <PROPERTY>flight_number — VARCHAR(10), номер рейса</PROPERTY>
+            <PROPERTY>departure_city — VARCHAR(100)</PROPERTY>
+            <PROPERTY>arrival_city — VARCHAR(100)</PROPERTY>
+            <PROPERTY>departure_airport — VARCHAR(3)</PROPERTY>
+            <PROPERTY>arrival_airport — VARCHAR(3)</PROPERTY>
+            <PROPERTY>departure_time — TIMESTAMPTZ</PROPERTY>
+            <PROPERTY>arrival_time — TIMESTAMPTZ</PROPERTY>
+            <PROPERTY>price — NUMERIC(10,2), неотрицательная цена</PROPERTY>
+            <PROPERTY>total_seats — INTEGER, больше нуля</PROPERTY>
+            <PROPERTY>
+                status — VARCHAR(20):
+                scheduled, cancelled, completed
+            </PROPERTY>
+        </ENTITY>
+
+        <ENTITY ent_id="bookings">
+            <PROPERTY>Бронирования авиабилетов</PROPERTY>
+            <PROPERTY>id — BIGINT, первичный ключ</PROPERTY>
+            <PROPERTY>user_id — внешний ключ пользователя</PROPERTY>
+            <PROPERTY>flight_id — внешний ключ рейса</PROPERTY>
+            <PROPERTY>booking_date — TIMESTAMPTZ</PROPERTY>
+            <PROPERTY>price — NUMERIC(10,2), неотрицательная цена</PROPERTY>
+            <PROPERTY>
+                status — VARCHAR(20): confirmed, cancelled
+            </PROPERTY>
+        </ENTITY>
+
+
+        <RELATIONSHIP ent_ids="airlines flights">
+            <PROPERTY>Связь один ко многим</PROPERTY>
+            <PROPERTY>
+                Одна авиакомпания может выполнять несколько рейсов.
+                Каждый рейс принадлежит одной авиакомпании.
+            </PROPERTY>
+        </RELATIONSHIP>
+
+        <RELATIONSHIP ent_ids="users bookings">
+            <PROPERTY>Связь один ко многим</PROPERTY>
+            <PROPERTY>
+                Один пользователь может иметь несколько бронирований.
+            </PROPERTY>
+        </RELATIONSHIP>
+
+        <RELATIONSHIP ent_ids="flights bookings">
+            <PROPERTY>Связь один ко многим</PROPERTY>
+            <PROPERTY>
+                Один рейс может иметь несколько бронирований.
+            </PROPERTY>
+        </RELATIONSHIP>
+
+
+        <CONSTRAINT>
+            Первичные ключи уникальны для каждой таблицы.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            Внешние ключи должны ссылаться на существующие записи.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            Имена пользователей, электронные адреса
+            и коды авиакомпаний должны быть уникальными.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            Стоимость рейса и бронирования не может
+            быть отрицательной.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            Количество мест на рейсе должно быть больше нуля.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            Время прибытия должно быть позже времени отправления.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            Аэропорты отправления и прибытия должны различаться.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            Сочетание авиакомпании, номера рейса
+            и времени отправления должно быть уникальным.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            Статусы рейсов и бронирований ограничены
+            предусмотренными допустимыми значениями.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            Пользователь не может иметь несколько
+            подтвержденных бронирований одного рейса.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            Количество подтвержденных бронирований
+            не должно превышать вместимость рейса.
+            Ограничение обеспечивается транзакционной
+            бизнес-логикой приложения.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            Бронирование отмененного или уже вылетевшего
+            рейса запрещено.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            Пользователь может отменить только собственное
+            подтвержденное бронирование до вылета рейса.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            При отмене бронирования запись сохраняется,
+            изменяется только ее статус.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            Изменение стоимости рейса не изменяет
+            стоимость ранее созданных бронирований.
+        </CONSTRAINT>
+
+    </DATA>
+
+
+    <ROLES>
+
+        <ROLE>
+            <TITLE>Посетитель</TITLE>
+            <RESPONSIBILITY>Поиск и просмотр авиарейсов</RESPONSIBILITY>
+            <RESPONSIBILITY>Регистрация и авторизация</RESPONSIBILITY>
+            <TOTALUSERS>Количество заранее не фиксируется</TOTALUSERS>
+        </ROLE>
+
+        <ROLE>
+            <TITLE>Зарегистрированный пользователь</TITLE>
+            <RESPONSIBILITY>Поиск авиарейсов</RESPONSIBILITY>
+            <RESPONSIBILITY>Бронирование билетов</RESPONSIBILITY>
+            <RESPONSIBILITY>Просмотр своих бронирований</RESPONSIBILITY>
+            <RESPONSIBILITY>Отмена своих бронирований</RESPONSIBILITY>
+            <TOTALUSERS>Количество заранее не фиксируется</TOTALUSERS>
+        </ROLE>
+
+    </ROLES>
+
+
+    <TECHSPEC>
+
+        <TYPE>Web UI</TYPE>
+
+        <DEVTOOLS>
+            <DEV>Python 3.10</DEV>
+            <DEV>Django 5.2</DEV>
+            <DEV>Django ORM</DEV>
+            <DEV>HTML и CSS</DEV>
+            <DEV>Docker Compose</DEV>
+        </DEVTOOLS>
+
+        <DBMS>
+            <TITLE>PostgreSQL</TITLE>
+            <VERSION>16</VERSION>
+            <REASONING>
+                Поддержка реляционной модели данных,
+                ограничений целостности, транзакций,
+                блокировок строк и интеграции с Django ORM.
+            </REASONING>
+        </DBMS>
+
+        <TESTING>
+            <TEST>Проверка создания пользователей</TEST>
+            <TEST>Проверка уникальности данных</TEST>
+            <TEST>Проверка ограничений целостности рейсов</TEST>
+            <TEST>Проверка создания бронирований</TEST>
+            <TEST>Проверка отмены бронирований</TEST>
+            <TEST>Проверка запрета повторного бронирования</TEST>
+            <TEST>Проверка вместимости рейса</TEST>
+            <TEST>Проверка конкурентного бронирования</TEST>
+        </TESTING>
+
+    </TECHSPEC>
+
+</ISSPECS>
