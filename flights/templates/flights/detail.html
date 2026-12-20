@@ -14,7 +14,7 @@
 
         <h2>{{ flight.airline }}</h2>
 
-        {% if flight.seats_available > 0 %}
+        {% if flight.available %}
 
 	    <a class="button-link"
 		href="{% url 'booking:preview' flight.id %}">
@@ -23,7 +23,7 @@
 
         {% else %}
 
-	    <p>Свободных мест нет.</p>
+	    <p>Рейс недоступен для бронирования.</p>
 
 	{% endif %}
 

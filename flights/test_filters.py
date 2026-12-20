@@ -1,14 +1,25 @@
-from datetime import date, timedelta
-from django.test import SimpleTestCase
+from datetime import timedelta
+from io import StringIO
+
+from django.test import TestCase
+from django.core.management import call_command
+from django.utils import timezone
 
 from .services import search_flights, filter_flights
 from .forms import FlightFilterForm
 
 
-class FlightFilterTests(SimpleTestCase):
+class FlightFilterTests(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command(
+            "seed_demo",
+            stdout=StringIO()
+        )
 
     def setUp(self):
-        tomorrow = date.today() + timedelta(days=1)
+        tomorrow = timezone.localdate() + timedelta(days=1)
 
         self.flights = search_flights(
             "Москва",

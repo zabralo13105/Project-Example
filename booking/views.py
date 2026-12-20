@@ -1,5 +1,3 @@
-from datetime import date
-
 from django.shortcuts import render
 from django.http import Http404
 from django.views.decorators.http import require_http_methods
@@ -14,10 +12,7 @@ def booking_preview(request, flight_id):
     if flight is None:
         raise Http404("Рейс не найден")
 
-    available = (
-        flight["seats_available"] > 0
-        and flight["departure_date"] >= date.today()
-    )
+    available = flight["available"]
 
     context = {
         "flight": flight,

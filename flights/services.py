@@ -1,40 +1,106 @@
-from .sample_data import get_sample_flights
+from django.db.models import Count, F, Q
+from django.utils import timezone
+
+from .models import Airline, Flight
+
+
+def flight_queryset():
+
+    return Flight.objects.select_related(
+        "airline"
+    ).annotate(
+        booked_seats=Count(
+            "bookings",
+            filter=Q(bookings__status="confirmed")
+        )
+    ).annotate(
+        seats_available=F("total_seats") - F("booked_seats")
+    )
+
+
+def flight_to_dict(flight):
+
+    departure = timezone.localtime(
+        flight.departure_time
+    )
+
+    arrival = timezone.localtime(
+        flight.arrival_time
+    )
+
+    return {
+        "id": flight.id,
+        "airline": flight.airline.name,
+        "flight_number": flight.flight_number,
+
+        "departure_airport": (
+            f"{flight.departure_city} "
+            f"({flight.departure_airport})"
+        ),
+
+        "arrival_airport": (
+            f"{flight.arrival_city} "
+            f"({flight.arrival_airport})"
+        ),
+
+        "departure_date": departure.date(),
+        "departure_time": departure.strftime("%H:%M"),
+        "arrival_time": arrival.strftime("%H:%M"),
+
+        "price": flight.price,
+        "seats_available": flight.seats_available,
+        "status": flight.status,
+
+        "available": (
+            flight.status == "scheduled"
+            and flight.departure_time > timezone.now()
+            and flight.seats_available > 0
+        )
+    }
+
 
 def get_flight_by_id(flight_id):
-    flights = get_sample_flights()
 
-    for flight in flights:
-        if flight["id"] == flight_id:
-            return flight
+    flight = flight_queryset().filter(
+        id=flight_id
+    ).first()
 
-    return None
+    if flight is None:
+        return None
+
+    return flight_to_dict(flight)
+
 
 def search_flights(departure, arrival, departure_date):
-    flights = get_sample_flights()
-    results = []
 
-    for flight in flights:
-        if (
-            departure.casefold()
-            in flight["departure_airport"].casefold()
-            and arrival.casefold()
-            in flight["arrival_airport"].casefold()
-            and flight["departure_date"] == departure_date
-            and flight["seats_available"] > 0
-        ):
-            results.append(flight)
+    flights = flight_queryset().filter(
 
-    results.sort(key=lambda flight: flight["price"])
+        Q(departure_city__icontains=departure) |
+        Q(departure_airport__icontains=departure),
 
-    return results
+        Q(arrival_city__icontains=arrival) |
+        Q(arrival_airport__icontains=arrival),
+
+        departure_time__date=departure_date,
+        departure_time__gt=timezone.now(),
+        status="scheduled",
+        seats_available__gt=0
+
+    ).order_by("price", "id")
+
+    return [
+        flight_to_dict(flight)
+        for flight in flights
+    ]
+
 
 def get_airlines():
-    flights = get_sample_flights()
 
-    return sorted({
-        flight["airline"] for flight in flights
-    })
-
+    return list(
+        Airline.objects.order_by("name")
+        .values_list("name", flat=True)
+        .distinct()
+    )
 
 def filter_flights(
     flights,

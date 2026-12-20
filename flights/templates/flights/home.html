@@ -70,7 +70,6 @@
                 {{ departure_airport }} → {{ arrival_airport }},
                 {{ departure_date }}
             </p>
-            <p>Поиск рейсов пока не подключён.</p>
         </div>
     {% endif %}
 
@@ -87,7 +86,6 @@
     {% elif flights %}
 
         <h2>Найденные рейсы: {{ flights|length }}</h2>
-        <p>Демонстрационные данные</p>
 
         {% for flight in flights %}
 

@@ -5,7 +5,7 @@ from django.http import Http404
 from .services import get_flight_by_id
 from .forms import FlightFilterForm
 from .services import filter_flights
-
+from django.utils import timezone
 
 def flight_detail(request, flight_id):
     flight = get_flight_by_id(flight_id)
@@ -60,7 +60,7 @@ def home(request):
                 error = "Некорректная дата вылета."
 
             else:
-                if selected_date < date.today():
+                if selected_date < timezone.localdate():
                     error = "Дата вылета не может быть в прошлом."
 
                 else:
