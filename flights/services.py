@@ -57,11 +57,11 @@ def flight_to_dict(flight):
             and flight.seats_available > 0
         ),
 
-	"tariff": flight.get_cancellation_hours_display(),
-	"cancel_until": flight.cancellation_deadline,
-	"can_cancel": (
-	    flight.cancellation_deadline > timezone.now()
-	),
+        "tariff": flight.get_cancellation_hours_display(),
+        "cancel_until": flight.cancellation_deadline,
+        "can_cancel": (
+            flight.cancellation_deadline > timezone.now()
+        ),
     }
 
 
@@ -123,7 +123,14 @@ def filter_flights(
             if flight["price"] > max_price:
                 continue
 
-        if airline and flight["airline"] != airline:
+        airline_names = flight.get(
+            "airline_names",
+            [flight["airline"]]
+        )
+
+        if airline and any(
+            name != airline for name in airline_names
+        ):
             continue
 
         hour = int(flight["departure_time"][:2])

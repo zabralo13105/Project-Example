@@ -94,6 +94,35 @@
                 <div>
                     <h3>{{ flight.airline }}</h3>
                     <p>Рейс {{ flight.flight_number }}</p>
+		    {% if flight.is_connection %}
+
+    		        <p><strong>1 пересадка</strong></p>
+
+    		    	<p>Аэропорт: {{ flight.transfer_airport }}</p>
+
+    		    	<p>
+        		    Прилёт:
+        		    {{ flight.transfer_arrival_at|date:"d.m H:i" }}
+    		    	</p>
+
+    		    	<p>
+        		    Следующий вылет:
+        		    {{ flight.transfer_departure_at|date:"d.m H:i" }}
+    		    	</p>
+
+    		    	<p>
+        		    Время пересадки: {{ flight.connection_minutes }} мин.
+    		    	</p>
+
+    		    	<p>
+        		    Дата прибытия: {{ flight.arrival_date|date:"d.m.Y" }}
+    		    	</p>
+
+		    {% else %}
+
+    		    	<p>Прямой рейс</p>
+
+		    {% endif %}
                 </div>
 
                 <div class="flight-route">
@@ -118,10 +147,14 @@
                     <p>Свободных мест: {{ flight.seats_available }}</p>
                 </div>
                
-                <a class="button-link"
-                  href="{% url 'flight_detail' flight.id %}">
-                   Подробнее
-                </a>
+		{% if not flight.is_connection %}
+
+    		    <a class="button-link"
+       		      href="{% url 'flight_detail' flight.id %}">
+        		Подробнее
+    		    </a>
+
+		{% endif %}
 
             </article>
 

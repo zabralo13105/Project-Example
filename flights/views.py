@@ -1,3 +1,4 @@
+from .connections import search_connecting_flights
 from datetime import date
 from django.shortcuts import render
 from .services import search_flights
@@ -65,6 +66,12 @@ def home(request):
 
                 else:
                     flights = search_flights(
+                        departure,
+                        arrival,
+                        selected_date
+                    )
+
+                    flights += search_connecting_flights(
                         departure,
                         arrival,
                         selected_date
