@@ -47,7 +47,12 @@
 
             <p>Статус: {{ booking.get_status_display }}</p>
 
-	    {% if booking.status == "confirmed" and booking.flight.departure_time > now %}
+	    <p>
+		Срок отмены:
+    		{{ booking.cancel_until|date:"d.m.Y H:i" }}
+	    </p>
+
+	    {% if booking.status == "confirmed" and booking.flight.departure_time > now and booking.cancel_until > now %}
 
 	        <form method="POST"
 	              action="{% url 'booking:cancel' booking.id %}">

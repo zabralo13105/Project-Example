@@ -44,6 +44,17 @@
         <div class="detail-info">
             <p>Дата вылета: {{ flight.departure_date|date:"d.m.Y" }}</p>
             <p>Свободных мест: {{ flight.seats_available }}</p>
+
+	    <p>Тариф: {{ flight.tariff }}</p>
+
+	    <p>
+		Отмена возможна до:
+		{{ flight.cancel_until|date:"d.m.Y H:i" }}
+	    </p>
+
+	    {% if not flight.can_cancel %}
+		<p>Срок возможной отмены уже истёк.</p>
+	    {% endif %}
         </div>
 
         <p class="flight-price">{{ flight.price }} ₽</p>

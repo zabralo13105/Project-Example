@@ -164,6 +164,69 @@ class BookingTests(TestCase):
             Decimal("7500.00")
         )
 
+    def test_cancellation_deadline(self):
+
+        self.flight.cancellation_hours = 24
+        self.flight.save()
+
+        booking = create_booking(
+            self.alex,
+            self.flight.id
+        )
+
+        self.assertEqual(
+            booking.cancel_until,
+            self.flight.departure_time - timedelta(hours=24)
+        )
+
+    def test_cancel_after_deadline(self):
+
+        self.flight.cancellation_hours = 24
+        self.flight.departure_time = (
+            timezone.now() + timedelta(hours=12)
+        )
+        self.flight.save()
+
+        booking = create_booking(
+            self.alex,
+            self.flight.id
+        )
+
+        with self.assertRaisesMessage(
+            BookingError,
+            "Срок отмены бронирования истёк"
+        ):
+            cancel_booking(self.alex, booking.id)
+
+        booking.refresh_from_db()
+
+        self.assertEqual(booking.status, "confirmed")
+
+    def test_cancellation_terms_preserved(self):
+
+        booking = create_booking(
+            self.alex,
+            self.flight.id
+        )
+
+        original_deadline = booking.cancel_until
+
+        self.flight.cancellation_hours = 24
+        self.flight.save()
+
+        booking.refresh_from_db()
+
+        self.assertEqual(
+            booking.cancel_until,
+            original_deadline
+        )
+
+        cancel_booking(self.alex, booking.id)
+
+        booking.refresh_from_db()
+
+        self.assertEqual(booking.status, "cancelled")
+
 class ConcurrentBookingTests(TransactionTestCase):
 
     def setUp(self):

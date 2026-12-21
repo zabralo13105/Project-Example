@@ -31,6 +31,17 @@
             <p>Время отправления: {{ flight.departure_time }}</p>
             <p>Количество билетов: 1</p>
 
+	    <p>Тариф: {{ flight.tariff }}</p>
+
+	    <p>
+		Отмена возможна до:
+	        {{ flight.cancel_until|date:"d.m.Y H:i" }}
+	    </p>
+
+	    {% if not flight.can_cancel %}
+		<p>Срок возможной отмены уже истёк.</p>
+	    {% endif %}
+
         </div>
 
         <p class="flight-price">

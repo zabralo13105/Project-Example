@@ -32,16 +32,12 @@ class Command(BaseCommand):
         now = timezone.now()
         today = timezone.localdate(now)
 
-        # Обновляем прошедшие рейсы
-
         completed_count = Flight.objects.filter(
             status="scheduled",
             arrival_time__lte=now
         ).update(
             status="completed"
         )
-
-        # Получаем активные расписания
 
         schedules = FlightSchedule.objects.filter(
             is_active=True
@@ -94,6 +90,7 @@ class Command(BaseCommand):
                         "arrival_time": arrival,
                         "price": schedule.price,
                         "total_seats": schedule.total_seats,
+			"cancellation_hours": schedule.cancellation_hours,
                         "status": "scheduled"
                     }
                 )

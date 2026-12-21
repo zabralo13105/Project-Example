@@ -38,7 +38,8 @@ class Command(BaseCommand):
             departure_city, departure_airport,
             arrival_city, arrival_airport,
             clock, duration, price, seats,
-            weekdays=range(7)
+            weekdays=range(7),
+	    cancellation_hours=0
         ):
 
             count = 0
@@ -59,6 +60,7 @@ class Command(BaseCommand):
                         "price": Decimal(price),
                         "total_seats": seats,
                         "valid_from": today,
+			"cancellation_hours": cancellation_hours,
                         "is_active": True
                     }
                 )
@@ -76,11 +78,12 @@ class Command(BaseCommand):
             "08:00", 90, "7500.00", 25
         )
 
-        total += add_schedule(
-            sky_demo, "DA102",
-            "Москва", "VKO", "Казань", "KZN",
-            "12:00", 100, "6200.00", 12
-        )
+	total += add_schedule(
+	    sky_demo, "DA102",
+	    "Москва", "VKO", "Казань", "KZN",
+	    "12:00", 100, "6200.00", 12,
+	    cancellation_hours=24
+	)
 
         total += add_schedule(
             sky_demo, "SD201",
@@ -88,11 +91,12 @@ class Command(BaseCommand):
             "15:00", 90, "8500.00", 20
         )
 
-        total += add_schedule(
-            sky_demo, "SD301",
-            "Казань", "KZN", "Санкт-Петербург", "LED",
-            "11:30", 90, "4000.00", 20
-        )
+	total += add_schedule(
+	    sky_demo, "SD301",
+	    "Казань", "KZN", "Санкт-Петербург", "LED",
+	    "11:30", 90, "4000.00", 20,
+	    cancellation_hours=24
+	)
 
         total += add_schedule(
             demo_air, "DA401",

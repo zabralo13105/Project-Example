@@ -43,6 +43,7 @@ def create_booking(user, flight_id):
         user=user,
         flight=flight,
         price=flight.price,
+	cancel_until=flight.cancellation_deadline,
         status="confirmed"
     )
 
@@ -80,8 +81,17 @@ def cancel_booking(user, booking_id):
     if booking.status != "confirmed":
         raise BookingError("Бронирование уже отменено")
 
-    if flight.departure_time <= timezone.now():
-        raise BookingError("Нельзя отменить бронь после вылета")
+    now = timezone.now()
+
+    if flight.departure_time <= now:
+        raise BookingError(
+            "Нельзя отменить бронь после вылета"
+        )
+
+    if booking.cancel_until <= now:
+        raise BookingError(
+            "Срок отмены бронирования истёк"
+        )
 
     booking.status = "cancelled"
     booking.save(update_fields=["status"])

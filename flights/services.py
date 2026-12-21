@@ -55,7 +55,13 @@ def flight_to_dict(flight):
             flight.status == "scheduled"
             and flight.departure_time > timezone.now()
             and flight.seats_available > 0
-        )
+        ),
+
+	"tariff": flight.get_cancellation_hours_display(),
+	"cancel_until": flight.cancellation_deadline,
+	"can_cancel": (
+	    flight.cancellation_deadline > timezone.now()
+	),
     }
 
 

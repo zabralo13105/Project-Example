@@ -57,7 +57,8 @@ class FlightTests(TestCase):
             {"total_seats": 0},
             {"arrival_airport": "SVO"},
             {"arrival_time": self.data["departure_time"]},
-            {"status": "invalid"}
+            {"status": "invalid"},
+	    {"cancellation_hours": 12},
         ]
 
         for values in invalid_values:

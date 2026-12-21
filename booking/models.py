@@ -26,6 +26,8 @@ class Booking(models.Model):
         auto_now_add=True
     )
 
+    cancel_until = models.DateTimeField()
+
     price = models.DecimalField(
         max_digits=10,
         decimal_places=2

@@ -1,5 +1,12 @@
 from django.db import models
+from datetime import timedelta
+from django.db import models
 
+
+CANCELLATION_CHOICES = [
+    (0, "Гибкий"),
+    (24, "Стандартный"),
+]
 
 class Airline(models.Model):
     name = models.CharField(max_length=100)
@@ -52,6 +59,11 @@ class FlightSchedule(models.Model):
     )
 
     total_seats = models.PositiveIntegerField()
+
+    cancellation_hours = models.PositiveSmallIntegerField(
+        choices=CANCELLATION_CHOICES,
+        default=0
+    )
 
     valid_from = models.DateField()
 
@@ -134,6 +146,12 @@ class FlightSchedule(models.Model):
                 ],
                 name="unique_weekly_schedule"
             ),
+
+	    models.CheckConstraint(
+    		condition=models.Q(cancellation_hours__in=[0, 24]),
+    		name="schedule_valid_cancellation_hours"
+	    ),
+
         ]
 
     def __str__(self):
@@ -178,6 +196,11 @@ class Flight(models.Model):
     )
 
     total_seats = models.PositiveIntegerField()
+
+    cancellation_hours = models.PositiveSmallIntegerField(
+        choices=CANCELLATION_CHOICES,
+        default=0
+    )
 
     status = models.CharField(
         max_length=20,
@@ -239,7 +262,18 @@ class Flight(models.Model):
 	        ),
 	        name="flight_required_text"
 	    ),
+
+	    models.CheckConstraint(
+		condition=models.Q(cancellation_hours__in=[0, 24]),
+		name="flight_valid_cancellation_hours"
+	    ),
         ]
+
+    @property
+    def cancellation_deadline(self):
+        return self.departure_time - timedelta(
+            hours=self.cancellation_hours
+        )
 
     def __str__(self):
         return self.flight_number

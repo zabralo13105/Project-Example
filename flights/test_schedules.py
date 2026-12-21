@@ -124,7 +124,8 @@ class FlightScheduleTests(TestCase):
             {
                 "valid_until":
                 self.today - timedelta(days=1)
-            }
+            },
+	    {"cancellation_hours": 12},
         ]
 
         for values in invalid_values:
