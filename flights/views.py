@@ -1,12 +1,10 @@
-from .connections import search_connecting_flights
-from datetime import date
-from django.shortcuts import render
-from .services import search_flights
+from django.core.exceptions import ValidationError
 from django.http import Http404
-from .services import get_flight_by_id
+from django.shortcuts import render
+
 from .forms import FlightFilterForm
-from .services import filter_flights
-from django.utils import timezone
+from .search import search_routes, validate_search
+from .services import get_flight_by_id
 
 def flight_detail(request, flight_id):
     flight = get_flight_by_id(flight_id)
@@ -43,49 +41,16 @@ def home(request):
     error = ""
 
     if searched:
-
-        if not departure or not arrival or not departure_date:
-            error = "Заполните все поля поиска."
-
-        elif departure.casefold() == arrival.casefold():
-            error = "Города отправления и назначения должны различаться."
-
-        elif not filter_form.is_valid():
-            error = "Проверьте параметры фильтрации."
-
+        try:
+            selected_date = validate_search(
+                departure, arrival, departure_date, filter_form
+            )
+        except ValidationError as validation_error:
+            error = validation_error.message
         else:
-            try:
-                selected_date = date.fromisoformat(departure_date)
-
-            except ValueError:
-                error = "Некорректная дата вылета."
-
-            else:
-                if selected_date < timezone.localdate():
-                    error = "Дата вылета не может быть в прошлом."
-
-                else:
-                    flights = search_flights(
-                        departure,
-                        arrival,
-                        selected_date
-                    )
-
-                    flights += search_connecting_flights(
-                        departure,
-                        arrival,
-                        selected_date
-                    )
-
-                    filters = filter_form.cleaned_data
-
-                    flights = filter_flights(
-                        flights,
-                        max_price=filters["max_price"],
-                        airline=filters["airline"],
-                        departure_period=filters["departure_period"],
-                        sort_by=filters["sort_by"]
-                    )
+            flights = search_routes(
+                departure, arrival, selected_date, filter_form.cleaned_data
+            )
 
     context = {
         "departure_airport": departure,
