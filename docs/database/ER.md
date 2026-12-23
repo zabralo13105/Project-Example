@@ -1,6 +1,8 @@
 ```mermaid
 erDiagram
     users ||--o{ bookings : "оформляет"
+    users ||--o{ itineraries : "владеет"
+    itineraries o|--o{ bookings : "объединяет сегменты"
     airlines ||--o{ flights : "выполняет"
     flights ||--o{ bookings : "имеет"
 
@@ -33,11 +35,19 @@ erDiagram
         varchar status
     }
 
+    itineraries {
+        bigint id PK
+        bigint user_id FK
+    }
+
     bookings {
         bigint id PK
         bigint user_id FK
         bigint flight_id FK
+        bigint itinerary_id FK
+        smallint segment_order
         timestamptz booking_date
+        timestamptz cancel_until
         decimal price
         varchar status
     }
@@ -48,6 +58,24 @@ erDiagram
 - airlines — flights: один ко многим.
 - users — bookings: один ко многим.
 - flights — bookings: один ко многим.
+- Каждый маршрут в `itineraries` принадлежит одному пользователю.
+  У пользователя может быть несколько маршрутов.
+- Бронирование может быть самостоятельным или входить в один маршрут.
+  Порядок перелётов задаёт `segment_order`. Цена и срок отмены каждого
+  сегмента хранятся в `bookings.price` и `bookings.cancel_until`.
+
+## Ограничения сегментов маршрута
+
+| Ограничение PostgreSQL | Правило |
+|---|---|
+| `booking_valid_segment` | У прямой брони `itinerary_id` и `segment_order` равны `NULL`. У сегмента задан маршрут и номер 1 или 2. |
+| `unique_itinerary_segment` | Номер сегмента уникален в пределах маршрута. |
+| `unique_itinerary_flight` | Один рейс может встретиться в маршруте только один раз независимо от статуса брони. |
+
+После миграции `booking.0007_itinerary_segments` существующие брони
+остаются самостоятельными. Ограничения допускают от нуля до двух
+сегментов в маршруте. Наличие обоих сегментов и совпадение их владельца
+с владельцем маршрута предстоит проверять в сервисе бронирования.
 
 ## Дополнительные ограничения
 

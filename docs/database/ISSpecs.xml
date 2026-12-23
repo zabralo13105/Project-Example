@@ -57,12 +57,21 @@
             </PROPERTY>
         </ENTITY>
 
+        <ENTITY ent_id="itineraries">
+            <PROPERTY>Маршруты с пересадкой</PROPERTY>
+            <PROPERTY>id — BIGINT, первичный ключ</PROPERTY>
+            <PROPERTY>user_id — BIGINT, обязательный внешний ключ владельца маршрута</PROPERTY>
+        </ENTITY>
+
         <ENTITY ent_id="bookings">
             <PROPERTY>Бронирования авиабилетов</PROPERTY>
             <PROPERTY>id — BIGINT, первичный ключ</PROPERTY>
             <PROPERTY>user_id — внешний ключ пользователя</PROPERTY>
             <PROPERTY>flight_id — внешний ключ рейса</PROPERTY>
+            <PROPERTY>itinerary_id — BIGINT, необязательный внешний ключ маршрута</PROPERTY>
+            <PROPERTY>segment_order — SMALLINT, номер сегмента или NULL</PROPERTY>
             <PROPERTY>booking_date — TIMESTAMPTZ</PROPERTY>
+            <PROPERTY>cancel_until — TIMESTAMPTZ, сохранённый срок отмены бронирования</PROPERTY>
             <PROPERTY>price — NUMERIC(10,2), неотрицательная цена</PROPERTY>
             <PROPERTY>
                 status — VARCHAR(20): confirmed, cancelled
@@ -76,6 +85,16 @@
                 Одна авиакомпания может выполнять несколько рейсов.
                 Каждый рейс принадлежит одной авиакомпании.
             </PROPERTY>
+        </RELATIONSHIP>
+
+        <RELATIONSHIP ent_ids="users itineraries">
+            <PROPERTY>Каждый маршрут принадлежит одному пользователю.</PROPERTY>
+            <PROPERTY>Пользователь может иметь несколько маршрутов.</PROPERTY>
+        </RELATIONSHIP>
+
+        <RELATIONSHIP ent_ids="itineraries bookings">
+            <PROPERTY>Маршрут может объединять до двух бронирований.</PROPERTY>
+            <PROPERTY>Бронирование входит максимум в один маршрут.</PROPERTY>
         </RELATIONSHIP>
 
         <RELATIONSHIP ent_ids="users bookings">
@@ -136,6 +155,20 @@
         <CONSTRAINT>
             Пользователь не может иметь несколько
             подтвержденных бронирований одного рейса.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            У прямой брони itinerary_id и segment_order равны NULL.
+            У сегмента оба поля заполнены, а segment_order равен 1 или 2.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            Номер сегмента уникален в пределах маршрута.
+        </CONSTRAINT>
+
+        <CONSTRAINT>
+            Один рейс встречается в маршруте не более одного раза
+            независимо от статуса бронирования.
         </CONSTRAINT>
 
         <CONSTRAINT>

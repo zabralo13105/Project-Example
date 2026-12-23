@@ -3,6 +3,17 @@ from django.conf import settings
 from flights.models import Flight
 
 
+class Itinerary(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="itineraries"
+    )
+
+    class Meta:
+        db_table = "itineraries"
+
+
 class Booking(models.Model):
 
     STATUS_CHOICES = [
@@ -21,6 +32,16 @@ class Booking(models.Model):
         on_delete=models.PROTECT,
         related_name="bookings"
     )
+
+    itinerary = models.ForeignKey(
+        Itinerary,
+        on_delete=models.PROTECT,
+        related_name="bookings",
+        null=True,
+        blank=True
+    )
+
+    segment_order = models.PositiveSmallIntegerField(null=True, blank=True)
 
     booking_date = models.DateTimeField(
         auto_now_add=True
@@ -58,6 +79,28 @@ class Booking(models.Model):
 	            status__in=["confirmed", "cancelled"]
                  ),
                  name="booking_valid_status"
+            ),
+
+            models.CheckConstraint(
+                condition=(
+                    models.Q(itinerary__isnull=True, segment_order__isnull=True)
+                    | models.Q(
+                        itinerary__isnull=False,
+                        segment_order__isnull=False,
+                        segment_order__in=[1, 2]
+                    )
+                ),
+                name="booking_valid_segment"
+            ),
+
+            models.UniqueConstraint(
+                fields=["itinerary", "segment_order"],
+                name="unique_itinerary_segment"
+            ),
+
+            models.UniqueConstraint(
+                fields=["itinerary", "flight"],
+                name="unique_itinerary_flight"
             ),
         ]
 

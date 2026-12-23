@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
-from django.db import connections
+from django.db import IntegrityError, connections, transaction
+from django.db.models.deletion import ProtectedError
 from django.test import TransactionTestCase
 from datetime import timedelta
 from decimal import Decimal
@@ -10,7 +11,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from flights.models import Airline, Flight
-from .models import Booking
+from .models import Booking, Itinerary
 from .services import (
     create_booking,
     cancel_booking,
@@ -226,6 +227,112 @@ class BookingTests(TestCase):
         booking.refresh_from_db()
 
         self.assertEqual(booking.status, "cancelled")
+
+
+class ItineraryTests(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user, cls.other_user, cls.first = create_test_data()
+        cls.itinerary = Itinerary.objects.create(user=cls.user)
+        departure = cls.first.arrival_time + timedelta(hours=2)
+        cls.second = Flight.objects.create(
+            airline=cls.first.airline,
+            flight_number="DA102",
+            departure_city=cls.first.arrival_city,
+            departure_airport=cls.first.arrival_airport,
+            arrival_city="Санкт-Петербург",
+            arrival_airport="LED",
+            departure_time=departure,
+            arrival_time=departure + timedelta(hours=2),
+            price=Decimal("4000.00"),
+            total_seats=1,
+            cancellation_hours=24
+        )
+
+    def create_segment(self, itinerary, flight, order, status="confirmed"):
+        return Booking.objects.create(
+            user=self.user,
+            flight=flight,
+            itinerary=itinerary,
+            segment_order=order,
+            price=flight.price,
+            cancel_until=flight.cancellation_deadline,
+            status=status
+        )
+
+    def test_direct_bookings_remain_independent(self):
+        for flight in (self.first, self.second):
+            booking = create_booking(self.other_user, flight.id)
+            booking.refresh_from_db()
+            self.assertIsNone(booking.itinerary_id)
+            self.assertIsNone(booking.segment_order)
+
+        self.assertFalse(self.other_user.itineraries.exists())
+
+    def test_itinerary_stores_ordered_segments(self):
+        self.create_segment(self.itinerary, self.second, 2)
+        self.create_segment(self.itinerary, self.first, 1)
+
+        itinerary = self.user.itineraries.get()
+        self.assertEqual(itinerary, self.itinerary)
+        segments = list(itinerary.bookings.order_by("segment_order"))
+        self.assertEqual(
+            [(b.segment_order, b.flight_id) for b in segments],
+            [(1, self.first.id), (2, self.second.id)]
+        )
+        for booking, flight in zip(segments, (self.first, self.second)):
+            self.assertEqual(booking.user_id, itinerary.user_id)
+            self.assertEqual(booking.price, flight.price)
+            self.assertEqual(booking.cancel_until, flight.cancellation_deadline)
+
+    def test_invalid_segment_fields(self):
+        for itinerary, order in (
+            (None, 1),
+            (self.itinerary, None),
+            (self.itinerary, 0),
+            (self.itinerary, 3),
+        ):
+            with self.subTest(itinerary=itinerary, order=order):
+                with self.assertRaisesMessage(
+                    IntegrityError, "booking_valid_segment"
+                ):
+                    with transaction.atomic():
+                        self.create_segment(itinerary, self.first, order)
+
+    def test_duplicate_segment_order(self):
+        self.create_segment(self.itinerary, self.first, 1)
+        with self.assertRaisesMessage(IntegrityError, "unique_itinerary_segment"):
+            with transaction.atomic():
+                self.create_segment(self.itinerary, self.second, 1)
+
+    def test_duplicate_flight_even_after_cancellation(self):
+        self.create_segment(self.itinerary, self.first, 1, status="cancelled")
+        with self.assertRaisesMessage(IntegrityError, "unique_itinerary_flight"):
+            with transaction.atomic():
+                self.create_segment(self.itinerary, self.first, 2)
+
+    def test_another_itinerary_can_reuse_flight_and_order(self):
+        self.create_segment(self.itinerary, self.first, 1, status="cancelled")
+        another = Itinerary.objects.create(user=self.user)
+        booking = self.create_segment(another, self.first, 1)
+        self.assertEqual(booking.itinerary_id, another.id)
+
+    def test_active_direct_booking_blocks_duplicate_segment(self):
+        create_booking(self.user, self.first.id)
+        with self.assertRaisesMessage(IntegrityError, "unique_active_booking"):
+            with transaction.atomic():
+                self.create_segment(self.itinerary, self.first, 1)
+
+    def test_itinerary_protects_owner(self):
+        with self.assertRaises(ProtectedError):
+            self.user.delete()
+
+    def test_segment_protects_itinerary(self):
+        self.create_segment(self.itinerary, self.first, 1)
+        with self.assertRaises(ProtectedError):
+            self.itinerary.delete()
+
 
 class ConcurrentBookingTests(TransactionTestCase):
 
