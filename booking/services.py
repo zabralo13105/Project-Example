@@ -1,12 +1,46 @@
 from django.db import transaction
 from django.utils import timezone
 
+from flights.connections import is_valid_connection
 from flights.models import Flight
 from .models import Booking
 
 
 class BookingError(Exception):
     pass
+
+
+def _validate_flight_for_booking(flight, now):
+    if flight is None:
+        raise BookingError("Рейс не найден")
+
+    if flight.status != "scheduled":
+        raise BookingError("Рейс недоступен для бронирования")
+
+    if flight.departure_time <= now:
+        raise BookingError("Рейс уже вылетел")
+
+
+def validate_itinerary_segments(first_id, second_id):
+    """Return both flights in travel order without reserving seats."""
+    if type(first_id) is not int or type(second_id) is not int:
+        raise BookingError("Некорректный идентификатор рейса")
+
+    if first_id == second_id:
+        raise BookingError("Для пересадки нужны два разных рейса")
+
+    flights = Flight.objects.in_bulk([first_id, second_id])
+    first = flights.get(first_id)
+    second = flights.get(second_id)
+
+    now = timezone.now()
+    _validate_flight_for_booking(first, now)
+    _validate_flight_for_booking(second, now)
+
+    if not is_valid_connection(first, second):
+        raise BookingError("Некорректная пересадка")
+
+    return first, second
 
 
 @transaction.atomic
@@ -19,14 +53,7 @@ def create_booking(user, flight_id):
         id=flight_id
     ).first()
 
-    if flight is None:
-        raise BookingError("Рейс не найден")
-
-    if flight.status != "scheduled":
-        raise BookingError("Рейс недоступен для бронирования")
-
-    if flight.departure_time <= timezone.now():
-        raise BookingError("Рейс уже вылетел")
+    _validate_flight_for_booking(flight, timezone.now())
 
     confirmed_bookings = Booking.objects.filter(
         flight=flight,

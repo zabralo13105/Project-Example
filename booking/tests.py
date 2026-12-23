@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from unittest.mock import patch
 from django.db import IntegrityError, connections, transaction
 from django.db.models.deletion import ProtectedError
 from django.test import TransactionTestCase
@@ -15,6 +16,7 @@ from .models import Booking, Itinerary
 from .services import (
     create_booking,
     cancel_booking,
+    validate_itinerary_segments,
     BookingError
 )
 
@@ -57,6 +59,23 @@ def create_test_data():
     )
 
     return alex, maria, flight
+
+
+def create_connecting_flight(first):
+    departure = first.arrival_time + timedelta(hours=2)
+    return Flight.objects.create(
+        airline=first.airline,
+        flight_number="DA102",
+        departure_city=first.arrival_city,
+        departure_airport=first.arrival_airport,
+        arrival_city="Санкт-Петербург",
+        arrival_airport="LED",
+        departure_time=departure,
+        arrival_time=departure + timedelta(hours=2),
+        price=Decimal("4000.00"),
+        total_seats=1,
+        cancellation_hours=24
+    )
 
 
 class BookingTests(TestCase):
@@ -235,20 +254,7 @@ class ItineraryTests(TestCase):
     def setUpTestData(cls):
         cls.user, cls.other_user, cls.first = create_test_data()
         cls.itinerary = Itinerary.objects.create(user=cls.user)
-        departure = cls.first.arrival_time + timedelta(hours=2)
-        cls.second = Flight.objects.create(
-            airline=cls.first.airline,
-            flight_number="DA102",
-            departure_city=cls.first.arrival_city,
-            departure_airport=cls.first.arrival_airport,
-            arrival_city="Санкт-Петербург",
-            arrival_airport="LED",
-            departure_time=departure,
-            arrival_time=departure + timedelta(hours=2),
-            price=Decimal("4000.00"),
-            total_seats=1,
-            cancellation_hours=24
-        )
+        cls.second = create_connecting_flight(cls.first)
 
     def create_segment(self, itinerary, flight, order, status="confirmed"):
         return Booking.objects.create(
@@ -332,6 +338,104 @@ class ItineraryTests(TestCase):
         self.create_segment(self.itinerary, self.first, 1)
         with self.assertRaises(ProtectedError):
             self.itinerary.delete()
+
+
+class ItinerarySegmentValidationTests(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        _, _, cls.first = create_test_data()
+        cls.second = create_connecting_flight(cls.first)
+
+    def set_connection_minutes(self, minutes):
+        departure = self.first.arrival_time + timedelta(minutes=minutes)
+        self.second.departure_time = departure
+        self.second.arrival_time = departure + timedelta(hours=2)
+        self.second.save(update_fields=["departure_time", "arrival_time"])
+
+    def assert_rejected(self, first_id, second_id, message):
+        with self.assertRaisesMessage(BookingError, message):
+            validate_itinerary_segments(first_id, second_id)
+        self.assertFalse(Booking.objects.exists())
+        self.assertFalse(Itinerary.objects.exists())
+
+    def test_valid_segments_returned_without_booking(self):
+        for minutes in (60, 120, 360):
+            with self.subTest(minutes=minutes):
+                self.set_connection_minutes(minutes)
+                segments = validate_itinerary_segments(self.first.id, self.second.id)
+                self.assertEqual(segments, (self.first, self.second))
+                self.assertFalse(Booking.objects.exists())
+                self.assertFalse(Itinerary.objects.exists())
+
+    def test_missing_flight(self):
+        missing_id = self.second.id + 1
+        self.assert_rejected(missing_id, self.second.id, "Рейс не найден")
+        self.assert_rejected(self.first.id, missing_id, "Рейс не найден")
+
+    def test_invalid_flight_ids(self):
+        for invalid_id in (None, "invalid", True):
+            with self.subTest(invalid_id=invalid_id):
+                self.assert_rejected(
+                    self.first.id, invalid_id, "Некорректный идентификатор рейса"
+                )
+
+    def test_same_flight_twice(self):
+        self.assert_rejected(
+            self.first.id, self.first.id, "Для пересадки нужны два разных рейса"
+        )
+
+    def test_unavailable_status_on_either_segment(self):
+        for flight in (self.first, self.second):
+            for status in ("cancelled", "completed"):
+                with self.subTest(flight=flight, status=status):
+                    flight.status = status
+                    flight.save(update_fields=["status"])
+                    self.assert_rejected(
+                        self.first.id,
+                        self.second.id,
+                        "Рейс недоступен для бронирования"
+                    )
+            flight.status = "scheduled"
+            flight.save(update_fields=["status"])
+
+    def test_departure_at_or_before_now_on_either_segment(self):
+        now = timezone.now()
+        with patch("booking.services.timezone.now", return_value=now):
+            for flight in (self.first, self.second):
+                for departure in (now, now - timedelta(seconds=1)):
+                    with self.subTest(flight=flight, departure=departure):
+                        Flight.objects.filter(pk=flight.pk).update(
+                            departure_time=departure
+                        )
+                        self.assert_rejected(
+                            self.first.id, self.second.id, "Рейс уже вылетел"
+                        )
+                flight.save(update_fields=["departure_time"])
+
+    def test_reversed_segments(self):
+        self.assert_rejected(self.second.id, self.first.id, "Некорректная пересадка")
+
+    def test_invalid_route(self):
+        for changes in (
+            {"departure_airport": "KJA"},
+            {"arrival_airport": self.first.departure_airport},
+            {"arrival_city": self.first.departure_city.upper()},
+        ):
+            with self.subTest(changes=changes):
+                Flight.objects.filter(pk=self.second.pk).update(**changes)
+                self.assert_rejected(
+                    self.first.id, self.second.id, "Некорректная пересадка"
+                )
+                self.second.save(update_fields=list(changes))
+
+    def test_invalid_connection_time(self):
+        for minutes in (-1, 59, 361):
+            with self.subTest(minutes=minutes):
+                self.set_connection_minutes(minutes)
+                self.assert_rejected(
+                    self.first.id, self.second.id, "Некорректная пересадка"
+                )
 
 
 class ConcurrentBookingTests(TransactionTestCase):
