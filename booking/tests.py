@@ -565,6 +565,11 @@ class CancelItineraryTests(TestCase):
 
         self.assert_segment_state(["cancelled", "cancelled"], [1, 1])
 
+        with self.assertRaisesMessage(BookingError, "Бронирование уже отменено"):
+            cancel_itinerary(self.user, self.itinerary.pk)
+
+        self.assert_segment_state(["cancelled", "cancelled"], [1, 1])
+
     def test_other_user_cannot_cancel_itinerary(self):
         with self.assertRaisesMessage(BookingError, "Маршрут не найден"):
             cancel_itinerary(self.other_user, self.itinerary.pk)
@@ -682,7 +687,7 @@ class ConcurrentBookingTests(TransactionTestCase):
         )
 
 
-class ConcurrentItineraryBookingTests(TransactionTestCase):
+class ConcurrentItineraryTests(TransactionTestCase):
 
     def setUp(self):
         self.alex, self.maria, self.first = create_test_data()
@@ -701,11 +706,13 @@ class ConcurrentItineraryBookingTests(TransactionTestCase):
                     return
                 if pending.done():
                     pending.result()
-                    self.fail("The second purchase did not wait for the first")
+                    self.fail("The second operation did not wait for the first")
                 sleep(0.01)
-        self.fail("Timed out waiting for the competing purchase to block")
+        self.fail("Timed out waiting for the competing operation to block")
 
-    def assert_last_seat_race(self, first_purchase, second_purchase):
+    def assert_competing_operation_rejected(
+        self, first_operation, second_operation, error
+    ):
         worker_pid = Queue()
 
         def compete():
@@ -713,20 +720,24 @@ class ConcurrentItineraryBookingTests(TransactionTestCase):
                 with connection.cursor() as cursor:
                     cursor.execute("SELECT pg_backend_pid()")
                     worker_pid.put(cursor.fetchone()[0])
-                second_purchase()
+                second_operation()
             finally:
                 connections.close_all()
 
         with ThreadPoolExecutor(max_workers=1) as executor:
-            # Keep the first purchase uncommitted until the other session waits.
+            # Keep the first operation uncommitted until the other session waits.
             with transaction.atomic():
-                first_purchase()
+                first_operation()
                 pending = executor.submit(compete)
                 self.wait_for_lock(worker_pid.get(timeout=10), pending)
 
-            with self.assertRaisesMessage(BookingError, "Нет свободных мест"):
+            with self.assertRaisesMessage(BookingError, error):
                 pending.result(timeout=10)
 
+    def assert_last_seat_race(self, first_purchase, second_purchase):
+        self.assert_competing_operation_rejected(
+            first_purchase, second_purchase, "Нет свободных мест"
+        )
         flights = flight_queryset()
         self.assertEqual(flights.get(pk=self.shared.pk).seats_available, 0)
         self.assertFalse(flights.filter(seats_available__lt=0).exists())
@@ -786,3 +797,25 @@ class ConcurrentItineraryBookingTests(TransactionTestCase):
             lambda: create_booking(self.maria, self.shared.id)
         )
         self.assert_only_alex_itinerary()
+
+    def test_concurrent_cancellation_releases_both_seats_once(self):
+        itinerary = create_itinerary(self.alex, self.first.pk, self.shared.pk)
+
+        def cancel():
+            return cancel_itinerary(self.alex, itinerary.pk)
+
+        self.assert_competing_operation_rejected(
+            cancel, cancel, "Бронирование уже отменено"
+        )
+
+        self.assertEqual(Itinerary.objects.get(), itinerary)
+        segments = itinerary.bookings.order_by("segment_order")
+        self.assertEqual(
+            list(segments.values_list("flight_id", "status")),
+            [(self.first.pk, "cancelled"), (self.shared.pk, "cancelled")]
+        )
+        flights = flight_queryset().order_by("pk")
+        self.assertEqual(
+            list(flights.values_list("seats_available", flat=True)),
+            [1, 1]
+        )

@@ -31,6 +31,7 @@ class Command(BaseCommand):
 
         now = timezone.now()
         today = timezone.localdate(now)
+        last_day = today + timedelta(days=days - 1)
 
         completed_count = Flight.objects.filter(
             status="scheduled",
@@ -39,17 +40,27 @@ class Command(BaseCommand):
             status="completed"
         )
 
-        schedules = FlightSchedule.objects.filter(
+        # Serialize generation for each schedule, including its date check.
+        schedules = FlightSchedule.objects.select_for_update().filter(
             is_active=True
-        ).select_related("airline")
+        ).order_by("pk")
 
         created_count = 0
 
         for schedule in schedules:
 
+            existing_dates = set(
+                schedule.flights.filter(
+                    departure_time__date__range=(today, last_day)
+                ).dates("departure_time", "day")
+            )
+
             for offset in range(days):
 
                 day = today + timedelta(days=offset)
+
+                if day in existing_dates:
+                    continue
 
                 if day.weekday() != schedule.weekday:
                     continue
@@ -78,7 +89,7 @@ class Command(BaseCommand):
                 )
 
                 _, created = Flight.objects.get_or_create(
-                    airline=schedule.airline,
+                    airline_id=schedule.airline_id,
                     flight_number=schedule.flight_number,
                     departure_time=departure,
                     defaults={
@@ -90,7 +101,7 @@ class Command(BaseCommand):
                         "arrival_time": arrival,
                         "price": schedule.price,
                         "total_seats": schedule.total_seats,
-			"cancellation_hours": schedule.cancellation_hours,
+                        "cancellation_hours": schedule.cancellation_hours,
                         "status": "scheduled"
                     }
                 )
