@@ -147,7 +147,14 @@
                     <p>Свободных мест: {{ flight.seats_available }}</p>
                 </div>
                
-		{% if not flight.is_connection %}
+		{% if flight.is_connection %}
+
+                    <a class="button-link"
+                       href="{% url 'booking:itinerary_preview' flight.first_id flight.second_id %}">
+                        Забронировать
+                    </a>
+
+		{% else %}
 
     		    <a class="button-link"
        		      href="{% url 'flight_detail' flight.id %}">

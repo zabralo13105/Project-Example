@@ -21,11 +21,20 @@
 
     <h2>Мои бронирования</h2>
 
-    {% for booking in bookings %}
+    {% for group in booking_groups %}
 
         <div class="detail-card">
 
-            <h3>Рейс {{ booking.flight.flight_number }}</h3>
+            {% if group.itinerary_id %}
+                <h3>Маршрут с пересадкой</h3>
+            {% endif %}
+
+            {% for booking in group.segments %}
+            {% if group.itinerary_id %}
+                <h4>Рейс {{ booking.flight.flight_number }}</h4>
+            {% else %}
+                <h3>Рейс {{ booking.flight.flight_number }}</h3>
+            {% endif %}
 
             <p>
                 Авиакомпания:
@@ -47,29 +56,36 @@
 
             <p>Статус: {{ booking.get_status_display }}</p>
 
-	    <p>
-		Срок отмены:
-    		{{ booking.cancel_until|date:"d.m.Y H:i" }}
-	    </p>
+            <p>
+                Срок отмены:
+                {{ booking.cancel_until|date:"d.m.Y H:i" }}
+            </p>
 
-	    {% if booking.status == "confirmed" and booking.flight.departure_time > now and booking.cancel_until > now %}
-
-	        <form method="POST"
-	              action="{% url 'booking:cancel' booking.id %}">
-
-	            {% csrf_token %}
-
-	            <button type="submit" class="button-link">
-	                Отменить бронирование
-	            </button>
-
-	        </form>
-
-	    {% endif %}
+            {% if not group.itinerary_id and group.can_cancel %}
+                <form method="POST" action="{% url 'booking:cancel' booking.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="button-link">
+                        Отменить бронирование
+                    </button>
+                </form>
+            {% endif %}
 
             <a href="{% url 'flight_detail' booking.flight.id %}">
                 Подробнее о рейсе
             </a>
+            {% endfor %}
+
+            {% if group.itinerary_id %}
+                <p>Итого за маршрут: {{ group.total_price }} ₽</p>
+                {% if group.can_cancel %}
+                    <form method="POST" action="{% url 'booking:cancel_itinerary' group.itinerary_id %}">
+                        {% csrf_token %}
+                        <button type="submit" class="button-link">
+                            Отменить маршрут
+                        </button>
+                    </form>
+                {% endif %}
+            {% endif %}
 
         </div>
 

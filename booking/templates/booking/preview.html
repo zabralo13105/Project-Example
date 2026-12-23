@@ -6,13 +6,50 @@
 
 <section class="detail-container">
 
+    {% if route or itinerary_error %}
+    <a href="{% url 'home' %}">← Вернуться к поиску</a>
+
+    <h1>Бронирование маршрута с пересадкой</h1>
+    {% else %}
     <a href="{% url 'flight_detail' flight.id %}">
         ← Вернуться к рейсу
     </a>
 
     <h1>Бронирование авиабилета</h1>
+    {% endif %}
 
     <div class="detail-card">
+
+        {% if itinerary_error %}
+        <p class="error-message">{{ itinerary_error }}</p>
+        {% elif route %}
+
+        {% for segment in segments %}
+        <h2>Рейс {{ segment.flight_number }}</h2>
+        <div class="detail-info">
+            <p>Авиакомпания: {{ segment.airline.name }}</p>
+            <p>
+                {{ segment.departure_city }} ({{ segment.departure_airport }})
+                →
+                {{ segment.arrival_city }} ({{ segment.arrival_airport }})
+            </p>
+            <p>Вылет: {{ segment.departure_time|date:"d.m.Y H:i" }}</p>
+            <p>Прибытие: {{ segment.arrival_time|date:"d.m.Y H:i" }}</p>
+            <p>Тариф: {{ segment.get_cancellation_hours_display }}</p>
+        </div>
+        {% endfor %}
+
+        <p>Пересадка в {{ route.transfer_airport }}: {{ route.connection_minutes }} мин.</p>
+        <p>
+            Маршрут можно отменить только целиком до
+            {{ route.cancel_until|date:"d.m.Y H:i" }}.
+        </p>
+        {% if not route.first.can_cancel or not route.second.can_cancel %}
+        <p>Срок возможной отмены уже истёк.</p>
+        {% endif %}
+        <p class="flight-price">Итого: {{ route.price }} ₽</p>
+
+        {% else %}
 
         <h2>Рейс {{ flight.flight_number }}</h2>
 
@@ -47,16 +84,11 @@
         <p class="flight-price">
             Итого: {{ flight.price }} ₽
         </p>
+        {% endif %}
 
         <br>
 
-	{% if not available %}
-
-	    <p class="error-message">
-	        Рейс недоступен для бронирования.
-	    </p>
-
-	{% else %}
+	{% if available %}
 
 	    <form method="POST">
 
@@ -67,6 +99,16 @@
 	        </button>
 
 	    </form>
+
+	{% elif not itinerary_error %}
+
+	    <p class="error-message">
+                {% if route %}
+                Маршрут недоступен для бронирования.
+                {% else %}
+	        Рейс недоступен для бронирования.
+                {% endif %}
+	    </p>
 
 	{% endif %}
 

@@ -9,9 +9,10 @@ from django.test import TransactionTestCase
 from datetime import timedelta
 from decimal import Decimal
 
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
+from django.urls import reverse
 from django.utils import timezone
 
 from flights.models import Airline, Flight
@@ -634,6 +635,108 @@ class CancelItineraryTests(TestCase):
                 cancel_itinerary(self.user, self.itinerary.pk)
 
         self.assert_segment_state(["confirmed", "confirmed"], [0, 0])
+
+
+class ItineraryWebTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user, cls.other_user, cls.first = create_test_data()
+        cls.user.set_password("TestPassword123")
+        cls.user.save(update_fields=["password"])
+        cls.second = create_connecting_flight(cls.first)
+        cls.preview_url = reverse(
+            "booking:itinerary_preview", args=[cls.first.pk, cls.second.pk]
+        )
+        cls.account_url = reverse("users:account")
+
+    def test_search_to_purchase_and_whole_itinerary_cancellation(self):
+        client = Client(enforce_csrf_checks=True)
+        search = client.get(reverse("home"), {
+            "departure_airport": self.first.departure_airport,
+            "arrival_airport": self.second.arrival_airport,
+            "departure_date": timezone.localdate(self.first.departure_time).isoformat(),
+        })
+        self.assertContains(search, f'href="{self.preview_url}"')
+
+        login_url = f'{reverse("users:login")}?next={self.preview_url}'
+        self.assertRedirects(
+            client.get(self.preview_url), login_url, fetch_redirect_response=False
+        )
+        login_page = client.get(login_url)
+        self.assertContains(login_page, f'name="next" value="{self.preview_url}"')
+        login = client.post(login_url, {
+            "username": self.user.username,
+            "password": "TestPassword123",
+            "next": self.preview_url,
+            "csrfmiddlewaretoken": client.cookies["csrftoken"].value,
+        })
+        self.assertRedirects(login, self.preview_url)
+
+        preview = client.get(self.preview_url)
+        self.assertContains(preview, self.first.flight_number)
+        self.assertContains(preview, self.second.flight_number)
+        self.assertContains(preview, "Итого: 11500.00 ₽")
+        deadline = timezone.localtime(self.second.cancellation_deadline)
+        self.assertContains(preview, deadline.strftime("%d.%m.%Y %H:%M"))
+        self.assertFalse(Itinerary.objects.exists())
+        self.assertEqual(client.post(self.preview_url).status_code, 403)
+
+        purchase = client.post(self.preview_url, {
+            "csrfmiddlewaretoken": client.cookies["csrftoken"].value,
+            "price": "1.00",
+        })
+        self.assertRedirects(purchase, self.account_url)
+        itinerary = Itinerary.objects.get(user=self.user)
+        segments = list(itinerary.bookings.order_by("segment_order"))
+        self.assertEqual(
+            [(segment.flight_id, segment.price) for segment in segments],
+            [(self.first.pk, self.first.price), (self.second.pk, self.second.price)],
+        )
+
+        cancel_url = reverse("booking:cancel_itinerary", args=[itinerary.pk])
+        account = client.get(self.account_url)
+        self.assertContains(account, "Маршрут с пересадкой", count=1)
+        self.assertContains(account, self.first.flight_number)
+        self.assertContains(account, self.second.flight_number)
+        self.assertContains(account, "Итого за маршрут: 11500.00 ₽")
+        self.assertContains(account, f'action="{cancel_url}"', count=1)
+        self.assertNotContains(account, "Отменить бронирование")
+
+        self.assertEqual(client.get(cancel_url).status_code, 405)
+        self.assertEqual(client.post(cancel_url).status_code, 403)
+        self.assertEqual(itinerary.bookings.filter(status="confirmed").count(), 2)
+
+        cancelled = client.post(cancel_url, {
+            "csrfmiddlewaretoken": client.cookies["csrftoken"].value,
+        }, follow=True)
+        self.assertRedirects(cancelled, self.account_url)
+        self.assertContains(cancelled, "Маршрут успешно отменён.")
+        self.assertNotContains(cancelled, f'action="{cancel_url}"')
+        self.assertEqual(itinerary.bookings.filter(status="cancelled").count(), 2)
+
+    def test_purchase_rechecks_availability_after_preview(self):
+        self.client.force_login(self.user)
+        preview = self.client.get(self.preview_url)
+        self.assertContains(preview, "Подтвердить бронирование")
+        create_booking(self.other_user, self.second.pk)
+
+        response = self.client.post(self.preview_url, follow=True)
+        self.assertContains(response, "Нет свободных мест")
+        self.assertNotContains(response, "Подтвердить бронирование")
+        self.assertFalse(Itinerary.objects.exists())
+        self.assertFalse(Booking.objects.filter(user=self.user).exists())
+
+    def test_other_user_cannot_see_or_cancel_itinerary(self):
+        itinerary = create_itinerary(self.user, self.first.pk, self.second.pk)
+        cancel_url = reverse("booking:cancel_itinerary", args=[itinerary.pk])
+        self.client.force_login(self.other_user)
+
+        response = self.client.post(cancel_url, follow=True)
+        self.assertRedirects(response, self.account_url)
+        self.assertContains(response, "Маршрут не найден")
+        self.assertNotContains(response, self.first.flight_number)
+        self.assertNotContains(response, self.second.flight_number)
+        self.assertEqual(itinerary.bookings.filter(status="confirmed").count(), 2)
 
 
 class ConcurrentBookingTests(TransactionTestCase):

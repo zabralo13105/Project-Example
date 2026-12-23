@@ -3,6 +3,7 @@ from django.utils import timezone
 
 from flights.connections import is_valid_connection
 from flights.models import Flight
+from flights.services import flight_queryset
 from .models import Booking, Itinerary
 
 
@@ -23,7 +24,7 @@ def _validate_flight_for_booking(flight, now):
 
 def validate_itinerary_segments(first_id, second_id):
     """Return both flights in travel order without reserving seats."""
-    return _get_validated_segments(first_id, second_id, Flight.objects.all())
+    return _get_validated_segments(first_id, second_id, flight_queryset())
 
 
 def _get_validated_segments(first_id, second_id, queryset):
@@ -117,6 +118,15 @@ def _validate_booking_for_cancellation(booking, flight, now):
 
     if booking.cancel_until <= now:
         raise BookingError("Срок отмены бронирования истёк")
+
+
+def can_cancel_booking(booking, now):
+    """Check cancellation eligibility for displaying a booking in the account."""
+    try:
+        _validate_booking_for_cancellation(booking, booking.flight, now)
+    except BookingError:
+        return False
+    return True
 
 
 @transaction.atomic
