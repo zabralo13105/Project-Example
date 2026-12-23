@@ -1,3 +1,4 @@
+from copy import deepcopy
 from datetime import timedelta
 from io import StringIO
 
@@ -27,48 +28,27 @@ class FlightFilterTests(TestCase):
             tomorrow
         )
 
-    def test_max_price(self):
-        results = filter_flights(
-            self.flights,
-            max_price=7000
+    def test_filters_return_matching_flight(self):
+        cases = (
+            ({"max_price": 7000}, "price", 6200),
+            ({"airline": "Demo Air"}, "airline", "Demo Air"),
+            ({"departure_period": "morning"}, "departure_time", "08:00"),
         )
+        for filters, field, expected in cases:
+            with self.subTest(**filters):
+                results = filter_flights(deepcopy(self.flights), **filters)
+                self.assertEqual(len(results), 1)
+                self.assertEqual(results[0][field], expected)
 
-        self.assertEqual(len(results), 1)
-        self.assertEqual(results[0]["price"], 6200)
-
-    def test_airline(self):
-        results = filter_flights(
-            self.flights,
-            airline="Demo Air"
+    def test_sorting_returns_expected_first_flight(self):
+        cases = (
+            ("price_desc", "price", 7500),
+            ("departure_time", "departure_time", "08:00"),
         )
-
-        self.assertEqual(len(results), 1)
-        self.assertEqual(results[0]["airline"], "Demo Air")
-
-    def test_morning(self):
-        results = filter_flights(
-            self.flights,
-            departure_period="morning"
-        )
-
-        self.assertEqual(len(results), 1)
-        self.assertEqual(results[0]["departure_time"], "08:00")
-
-    def test_price_descending(self):
-        results = filter_flights(
-            self.flights,
-            sort_by="price_desc"
-        )
-
-        self.assertEqual(results[0]["price"], 7500)
-
-    def test_sort_by_time(self):
-        results = filter_flights(
-            self.flights,
-            sort_by="departure_time"
-        )
-
-        self.assertEqual(results[0]["departure_time"], "08:00")
+        for sort_by, field, expected in cases:
+            with self.subTest(sort_by=sort_by):
+                results = filter_flights(deepcopy(self.flights), sort_by=sort_by)
+                self.assertEqual(results[0][field], expected)
 
     def test_invalid_price(self):
         form = FlightFilterForm({

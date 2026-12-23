@@ -53,3 +53,12 @@ jobs:
 
       - name: Run tests
         run: python manage.py test
+
+      - name: Collect and verify static files
+        run: |
+          python manage.py collectstatic --noinput
+          test -s staticfiles/flights/css/style.css
+          test -s staticfiles/admin/css/base.css
+
+      - name: Build Django Docker image
+        run: docker build --tag skybooking-ci .

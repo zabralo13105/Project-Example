@@ -98,6 +98,7 @@ class Command(BaseCommand):
                         user=user,
                         flight=flight,
                         price=flight.price,
+			cancel_until=flight.cancellation_deadline,
                         status=booking_status
                     )
 

@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import api, views
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -8,4 +8,6 @@ urlpatterns = [
         views.flight_detail,
         name="flight_detail"
     ),
+    path("api/flights/", api.flight_list, name="api_flight_list"),
+    path("api/flights/<str:flight_id>/", api.flight_detail, name="api_flight_detail"),
 ]

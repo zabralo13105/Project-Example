@@ -2,226 +2,155 @@
 <!DOCTYPE ISSPECS SYSTEM "ISSpecs.dtd">
 
 <ISSPECS>
-
     <DESCRIPTION>
         <TITLE>SkyBooking</TITLE>
-
         <SUBJ>
-            Информационная система поиска и бронирования
-            авиабилетов. Система позволяет искать авиарейсы,
-            создавать бронирования, просматривать и отменять их.
-            Оплата билетов и подключение к реальным
-            авиакомпаниям не предусмотрены.
+            Учебная система поиска и бронирования авиабилетов. Посетитель ищет
+            прямые рейсы и маршруты с одной пересадкой по дате первого вылета.
+            После входа он может забронировать, просмотреть и отменить их.
+            Система работает на синтетических данных. Оплата и интеграция
+            с авиакомпаниями не предусмотрены.
         </SUBJ>
     </DESCRIPTION>
 
-
     <DATA>
-
         <ENTITY ent_id="users">
-            <PROPERTY>Пользователи системы</PROPERTY>
             <PROPERTY>id — BIGINT, первичный ключ</PROPERTY>
-            <PROPERTY>username — VARCHAR(150), уникальное имя</PROPERTY>
-            <PROPERTY>email — VARCHAR(254), уникальная почта</PROPERTY>
-            <PROPERTY>password — VARCHAR(128), данные хеша пароля</PROPERTY>
-            <PROPERTY>
-                Дополнительные технические поля и связи
-                предоставляются системой авторизации Django.
-            </PROPERTY>
+            <PROPERTY>username — VARCHAR(150), уникальное имя входа. Django проверяет допустимые символы.</PROPERTY>
+            <PROPERTY>email — VARCHAR(254), уникальный адрес. Форма регистрации проверяет формат.</PROPERTY>
+            <PROPERTY>password — VARCHAR(128), представление пароля в Django. Возможна учётная запись без действующего пароля.</PROPERTY>
+            <PROPERTY>first_name — VARCHAR(150), имя, допускается пустая строка</PROPERTY>
+            <PROPERTY>last_name — VARCHAR(150), фамилия, допускается пустая строка</PROPERTY>
+            <PROPERTY>last_login — TIMESTAMPTZ, время последнего входа или NULL</PROPERTY>
+            <PROPERTY>date_joined — TIMESTAMPTZ, дата создания учётной записи, по умолчанию текущее время в Django</PROPERTY>
+            <PROPERTY>is_active — BOOLEAN, активность учётной записи, в модели по умолчанию true</PROPERTY>
+            <PROPERTY>is_staff — BOOLEAN, допуск к административному сайту Django для активной записи, в модели по умолчанию false</PROPERTY>
+            <PROPERTY>is_superuser — BOOLEAN, признак всех разрешений для активной записи, в модели по умолчанию false</PROPERTY>
+            <PROPERTY>groups и user_permissions — связи Django многие ко многим через служебные таблицы, без собственных столбцов в users</PROPERTY>
         </ENTITY>
 
         <ENTITY ent_id="airlines">
-            <PROPERTY>Авиакомпании</PROPERTY>
             <PROPERTY>id — BIGINT, первичный ключ</PROPERTY>
             <PROPERTY>name — VARCHAR(100), название компании</PROPERTY>
-            <PROPERTY>country — VARCHAR(100), страна регистрации</PROPERTY>
+            <PROPERTY>country — VARCHAR(100), страна компании</PROPERTY>
             <PROPERTY>code — VARCHAR(3), уникальный код компании</PROPERTY>
         </ENTITY>
 
-        <ENTITY ent_id="flights">
-            <PROPERTY>Авиарейсы</PROPERTY>
+        <ENTITY ent_id="flight_schedules">
             <PROPERTY>id — BIGINT, первичный ключ</PROPERTY>
-            <PROPERTY>airline_id — внешний ключ авиакомпании</PROPERTY>
-            <PROPERTY>flight_number — VARCHAR(10), номер рейса</PROPERTY>
-            <PROPERTY>departure_city — VARCHAR(100)</PROPERTY>
-            <PROPERTY>arrival_city — VARCHAR(100)</PROPERTY>
-            <PROPERTY>departure_airport — VARCHAR(3)</PROPERTY>
-            <PROPERTY>arrival_airport — VARCHAR(3)</PROPERTY>
-            <PROPERTY>departure_time — TIMESTAMPTZ</PROPERTY>
-            <PROPERTY>arrival_time — TIMESTAMPTZ</PROPERTY>
-            <PROPERTY>price — NUMERIC(10,2), неотрицательная цена</PROPERTY>
-            <PROPERTY>total_seats — INTEGER, больше нуля</PROPERTY>
-            <PROPERTY>
-                status — VARCHAR(20):
-                scheduled, cancelled, completed
-            </PROPERTY>
+            <PROPERTY>airline_id — BIGINT, внешний ключ авиакомпании</PROPERTY>
+            <PROPERTY>flight_number — VARCHAR(10), номер рейса, содержит непробельный символ</PROPERTY>
+            <PROPERTY>departure_city — VARCHAR(100), город отправления, содержит непробельный символ</PROPERTY>
+            <PROPERTY>arrival_city — VARCHAR(100), город прибытия, содержит непробельный символ</PROPERTY>
+            <PROPERTY>departure_airport — VARCHAR(3), код аэропорта отправления, три заглавные латинские буквы</PROPERTY>
+            <PROPERTY>arrival_airport — VARCHAR(3), код аэропорта прибытия, три заглавные латинские буквы</PROPERTY>
+            <PROPERTY>weekday — SMALLINT, день недели от 0 (понедельник) до 6 (воскресенье)</PROPERTY>
+            <PROPERTY>departure_time — TIME WITHOUT TIME ZONE, время вылета по часам проекта</PROPERTY>
+            <PROPERTY>duration_minutes — INTEGER, длительность в минутах, больше нуля</PROPERTY>
+            <PROPERTY>price — NUMERIC(10,2), неотрицательная цена в рублях для новых рейсов</PROPERTY>
+            <PROPERTY>total_seats — INTEGER, вместимость новых рейсов, больше нуля</PROPERTY>
+            <PROPERTY>cancellation_hours — SMALLINT, срок до вылета в часах, 0 (гибкий) или 24 (стандартный), в модели по умолчанию 0</PROPERTY>
+            <PROPERTY>valid_from — DATE, первый день действия расписания включительно</PROPERTY>
+            <PROPERTY>valid_until — DATE, последний день действия включительно или NULL для бессрочного расписания</PROPERTY>
+            <PROPERTY>is_active — BOOLEAN, участвует ли расписание в генерации, в модели по умолчанию true</PROPERTY>
+        </ENTITY>
+
+        <ENTITY ent_id="flights">
+            <PROPERTY>id — BIGINT, первичный ключ</PROPERTY>
+            <PROPERTY>airline_id — BIGINT, внешний ключ авиакомпании</PROPERTY>
+            <PROPERTY>schedule_id — BIGINT, внешний ключ исходного расписания или NULL</PROPERTY>
+            <PROPERTY>flight_number — VARCHAR(10), номер рейса, содержит непробельный символ</PROPERTY>
+            <PROPERTY>departure_city — VARCHAR(100), город отправления, содержит непробельный символ</PROPERTY>
+            <PROPERTY>arrival_city — VARCHAR(100), город прибытия, содержит непробельный символ</PROPERTY>
+            <PROPERTY>departure_airport — VARCHAR(3), код аэропорта отправления, три заглавные латинские буквы</PROPERTY>
+            <PROPERTY>arrival_airport — VARCHAR(3), код аэропорта прибытия, три заглавные латинские буквы</PROPERTY>
+            <PROPERTY>departure_time — TIMESTAMPTZ, дата и время вылета конкретного экземпляра</PROPERTY>
+            <PROPERTY>arrival_time — TIMESTAMPTZ, дата и время прибытия конкретного экземпляра</PROPERTY>
+            <PROPERTY>price — NUMERIC(10,2), неотрицательная текущая цена в рублях</PROPERTY>
+            <PROPERTY>total_seats — INTEGER, вместимость, больше нуля</PROPERTY>
+            <PROPERTY>cancellation_hours — SMALLINT, срок до вылета в часах, 0 или 24, в модели по умолчанию 0</PROPERTY>
+            <PROPERTY>status — VARCHAR(20), scheduled, cancelled или completed, в модели по умолчанию scheduled</PROPERTY>
+        </ENTITY>
+
+        <ENTITY ent_id="itineraries">
+            <PROPERTY>id — BIGINT, первичный ключ маршрута с одной пересадкой</PROPERTY>
+            <PROPERTY>user_id — BIGINT, внешний ключ владельца</PROPERTY>
         </ENTITY>
 
         <ENTITY ent_id="bookings">
-            <PROPERTY>Бронирования авиабилетов</PROPERTY>
             <PROPERTY>id — BIGINT, первичный ключ</PROPERTY>
-            <PROPERTY>user_id — внешний ключ пользователя</PROPERTY>
-            <PROPERTY>flight_id — внешний ключ рейса</PROPERTY>
-            <PROPERTY>booking_date — TIMESTAMPTZ</PROPERTY>
-            <PROPERTY>price — NUMERIC(10,2), неотрицательная цена</PROPERTY>
-            <PROPERTY>
-                status — VARCHAR(20): confirmed, cancelled
-            </PROPERTY>
+            <PROPERTY>user_id — BIGINT, внешний ключ владельца брони</PROPERTY>
+            <PROPERTY>flight_id — BIGINT, внешний ключ забронированного рейса</PROPERTY>
+            <PROPERTY>itinerary_id — BIGINT, внешний ключ маршрута или NULL для прямой брони</PROPERTY>
+            <PROPERTY>segment_order — SMALLINT, номер сегмента 1 или 2 либо NULL для прямой брони</PROPERTY>
+            <PROPERTY>booking_date — TIMESTAMPTZ, время создания записи, автоматически устанавливается Django</PROPERTY>
+            <PROPERTY>cancel_until — TIMESTAMPTZ, сохранённый при покупке срок отмены сегмента</PROPERTY>
+            <PROPERTY>price — NUMERIC(10,2), неотрицательная цена в рублях на момент покупки</PROPERTY>
+            <PROPERTY>status — VARCHAR(20), confirmed или cancelled, в модели по умолчанию confirmed</PROPERTY>
         </ENTITY>
 
-
+        <RELATIONSHIP ent_ids="airlines flight_schedules">
+            <PROPERTY>У расписания ровно одна авиакомпания. У авиакомпании может быть несколько расписаний или ни одного.</PROPERTY>
+        </RELATIONSHIP>
         <RELATIONSHIP ent_ids="airlines flights">
-            <PROPERTY>Связь один ко многим</PROPERTY>
-            <PROPERTY>
-                Одна авиакомпания может выполнять несколько рейсов.
-                Каждый рейс принадлежит одной авиакомпании.
-            </PROPERTY>
+            <PROPERTY>У рейса ровно одна авиакомпания. У авиакомпании может быть несколько рейсов или ни одного.</PROPERTY>
         </RELATIONSHIP>
-
+        <RELATIONSHIP ent_ids="flight_schedules flights">
+            <PROPERTY>Рейс связан максимум с одним расписанием. У расписания может быть несколько рейсов на разные даты или ни одного.</PROPERTY>
+        </RELATIONSHIP>
+        <RELATIONSHIP ent_ids="users itineraries">
+            <PROPERTY>У маршрута ровно один владелец. У пользователя может быть несколько маршрутов или ни одного.</PROPERTY>
+        </RELATIONSHIP>
+        <RELATIONSHIP ent_ids="itineraries bookings">
+            <PROPERTY>Бронь входит максимум в один маршрут. БД допускает до двух сегментов, сервис создаёт оба одновременно.</PROPERTY>
+        </RELATIONSHIP>
         <RELATIONSHIP ent_ids="users bookings">
-            <PROPERTY>Связь один ко многим</PROPERTY>
-            <PROPERTY>
-                Один пользователь может иметь несколько бронирований.
-            </PROPERTY>
+            <PROPERTY>У брони ровно один владелец. У пользователя может быть несколько броней или ни одной.</PROPERTY>
         </RELATIONSHIP>
-
         <RELATIONSHIP ent_ids="flights bookings">
-            <PROPERTY>Связь один ко многим</PROPERTY>
-            <PROPERTY>
-                Один рейс может иметь несколько бронирований.
-            </PROPERTY>
+            <PROPERTY>Бронь относится к одному рейсу. У рейса может быть несколько броней или ни одной.</PROPERTY>
         </RELATIONSHIP>
 
-
-        <CONSTRAINT>
-            Первичные ключи уникальны для каждой таблицы.
-        </CONSTRAINT>
-
-        <CONSTRAINT>
-            Внешние ключи должны ссылаться на существующие записи.
-        </CONSTRAINT>
-
-        <CONSTRAINT>
-            Имена пользователей, электронные адреса
-            и коды авиакомпаний должны быть уникальными.
-        </CONSTRAINT>
-
-        <CONSTRAINT>
-            Стоимость рейса и бронирования не может
-            быть отрицательной.
-        </CONSTRAINT>
-
-        <CONSTRAINT>
-            Количество мест на рейсе должно быть больше нуля.
-        </CONSTRAINT>
-
-        <CONSTRAINT>
-            Время прибытия должно быть позже времени отправления.
-        </CONSTRAINT>
-
-        <CONSTRAINT>
-            Аэропорты отправления и прибытия должны различаться.
-        </CONSTRAINT>
-
-        <CONSTRAINT>
-            Сочетание авиакомпании, номера рейса
-            и времени отправления должно быть уникальным.
-        </CONSTRAINT>
-
-        <CONSTRAINT>
-            Статусы рейсов и бронирований ограничены
-            предусмотренными допустимыми значениями.
-        </CONSTRAINT>
-
-        <CONSTRAINT>
-            Пользователь не может иметь несколько
-            подтвержденных бронирований одного рейса.
-        </CONSTRAINT>
-
-        <CONSTRAINT>
-            Количество подтвержденных бронирований
-            не должно превышать вместимость рейса.
-            Ограничение обеспечивается транзакционной
-            бизнес-логикой приложения.
-        </CONSTRAINT>
-
-        <CONSTRAINT>
-            Бронирование отмененного или уже вылетевшего
-            рейса запрещено.
-        </CONSTRAINT>
-
-        <CONSTRAINT>
-            Пользователь может отменить только собственное
-            подтвержденное бронирование до вылета рейса.
-        </CONSTRAINT>
-
-        <CONSTRAINT>
-            При отмене бронирования запись сохраняется,
-            изменяется только ее статус.
-        </CONSTRAINT>
-
-        <CONSTRAINT>
-            Изменение стоимости рейса не изменяет
-            стоимость ранее созданных бронирований.
-        </CONSTRAINT>
-
+        <CONSTRAINT>БД. Все столбцы обязательны, кроме явно допускающих NULL. Внешние ключи проверяют ссылки. Django PROTECT запрещает удалять запись, пока на неё ссылается другая предметная запись.</CONSTRAINT>
+        <CONSTRAINT>БД. В расписании и рейсе аэропорты отправления и прибытия различаются. У расписания valid_until, если задан, не раньше valid_from. У рейса прибытие строго позже вылета.</CONSTRAINT>
+        <CONSTRAINT>БД. В расписании уникально сочетание airline_id, flight_number, weekday, departure_time. В рейсе уникально сочетание airline_id, flight_number, departure_time.</CONSTRAINT>
+        <CONSTRAINT>БД. Для одной пары user_id и flight_id допускается только одна бронь со статусом confirmed.</CONSTRAINT>
+        <CONSTRAINT>БД. itinerary_id и segment_order заполняются вместе. В пределах маршрута уникальны как segment_order, так и flight_id независимо от статуса брони.</CONSTRAINT>
+        <CONSTRAINT>Приложение. Генератор создаёт максимум один экземпляр на дату для расписания и сохраняет ранее созданные экземпляры. При создании авиакомпания и параметры берутся из расписания.</CONSTRAINT>
+        <CONSTRAINT>Приложение. Покупка возможна только на запланированные рейсы до вылета и при наличии мест. Под блокировками рейсов сервис считает только подтверждённые брони.</CONSTRAINT>
+        <CONSTRAINT>Приложение. Маршрут состоит из двух разных рейсов с общим аэропортом пересадки и ожиданием от 1 до 6 часов включительно. Конечный аэропорт и город отличаются от исходных. Обе брони принадлежат владельцу маршрута и создаются атомарно.</CONSTRAINT>
+        <CONSTRAINT>Приложение. Владелец может отменить подтверждённую бронь до вылета и до сохранённого срока отмены. Маршрут отменяется целиком при выполнении условий для обоих сегментов. Записи переходят из confirmed в cancelled, остаются в истории и перестают занимать места.</CONSTRAINT>
     </DATA>
 
-
     <ROLES>
-
         <ROLE>
             <TITLE>Посетитель</TITLE>
-            <RESPONSIBILITY>Поиск и просмотр авиарейсов</RESPONSIBILITY>
-            <RESPONSIBILITY>Регистрация и авторизация</RESPONSIBILITY>
+            <RESPONSIBILITY>Поиск и просмотр рейсов, регистрация и вход</RESPONSIBILITY>
             <TOTALUSERS>Количество заранее не фиксируется</TOTALUSERS>
         </ROLE>
-
         <ROLE>
             <TITLE>Зарегистрированный пользователь</TITLE>
-            <RESPONSIBILITY>Поиск авиарейсов</RESPONSIBILITY>
-            <RESPONSIBILITY>Бронирование билетов</RESPONSIBILITY>
-            <RESPONSIBILITY>Просмотр своих бронирований</RESPONSIBILITY>
-            <RESPONSIBILITY>Отмена своих бронирований</RESPONSIBILITY>
+            <RESPONSIBILITY>Поиск рейсов, бронирование, просмотр и отмена собственных броней и маршрутов, выход из аккаунта</RESPONSIBILITY>
             <TOTALUSERS>Количество заранее не фиксируется</TOTALUSERS>
         </ROLE>
-
     </ROLES>
 
-
     <TECHSPEC>
-
-        <TYPE>Web UI</TYPE>
-
+        <TYPE>Веб-интерфейс. Подтверждение и отмена требуют входа и выполняются через POST с CSRF-защитой.</TYPE>
         <DEVTOOLS>
-            <DEV>Python 3.10</DEV>
-            <DEV>Django 5.2</DEV>
-            <DEV>Django ORM</DEV>
-            <DEV>HTML и CSS</DEV>
-            <DEV>Docker Compose</DEV>
+            <DEV>Python 3.10, Django 5.2 и Django ORM</DEV>
+            <DEV>HTML, CSS и Docker Compose</DEV>
         </DEVTOOLS>
-
         <DBMS>
             <TITLE>PostgreSQL</TITLE>
             <VERSION>16</VERSION>
-            <REASONING>
-                Поддержка реляционной модели данных,
-                ограничений целостности, транзакций,
-                блокировок строк и интеграции с Django ORM.
-            </REASONING>
+            <REASONING>Реляционная модель, ограничения целостности, транзакции и блокировки строк.</REASONING>
         </DBMS>
-
         <TESTING>
-            <TEST>Проверка создания пользователей</TEST>
-            <TEST>Проверка уникальности данных</TEST>
-            <TEST>Проверка ограничений целостности рейсов</TEST>
-            <TEST>Проверка создания бронирований</TEST>
-            <TEST>Проверка отмены бронирований</TEST>
-            <TEST>Проверка запрета повторного бронирования</TEST>
-            <TEST>Проверка вместимости рейса</TEST>
-            <TEST>Проверка конкурентного бронирования</TEST>
+            <TEST>Регистрация, вход, выход и личный кабинет</TEST>
+            <TEST>Ограничения моделей, генерация экземпляров, поиск и фильтрация</TEST>
+            <TEST>Прямое бронирование и маршрут через веб-интерфейс, CSRF, доступ и отмена</TEST>
+            <TEST>Откат операций и конкурентные покупки и отмены на PostgreSQL</TEST>
         </TESTING>
-
     </TECHSPEC>
-
 </ISSPECS>
