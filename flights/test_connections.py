@@ -2,6 +2,7 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -88,29 +89,6 @@ class ConnectingFlightTests(TestCase):
 
         self.assertEqual(len(self.search()), 0)
 
-    def test_short_connection(self):
-
-        self.second.departure_time = (
-            self.first.arrival_time + timedelta(minutes=30)
-        )
-        self.second.save()
-
-        self.assertEqual(len(self.search()), 0)
-
-    def test_long_connection(self):
-
-        self.second.departure_time = (
-            self.first.arrival_time + timedelta(hours=7)
-        )
-
-        self.second.arrival_time = (
-            self.second.departure_time + timedelta(hours=2)
-        )
-
-        self.second.save()
-
-        self.assertEqual(len(self.search()), 0)
-
     def test_cancelled_flight(self):
 
         self.second.status = "cancelled"
@@ -164,24 +142,16 @@ class ConnectingFlightTests(TestCase):
         )
 
     def test_connection_boundaries(self):
-
-        for minutes in [60, 360]:
-
-            with self.subTest(minutes=minutes):
-
-                self.second.departure_time = (
-                    self.first.arrival_time
-                    + timedelta(minutes=minutes)
+        cases = ((30, 180, 0), (60, 120, 1), (360, 120, 1), (420, 120, 0))
+        for connection_minutes, flight_minutes, expected_count in cases:
+            with self.subTest(minutes=connection_minutes), transaction.atomic():
+                departure = self.first.arrival_time + timedelta(minutes=connection_minutes)
+                Flight.objects.filter(pk=self.second.pk).update(
+                    departure_time=departure,
+                    arrival_time=departure + timedelta(minutes=flight_minutes),
                 )
-
-                self.second.arrival_time = (
-                    self.second.departure_time
-                    + timedelta(hours=2)
-                )
-
-                self.second.save()
-
-                self.assertEqual(len(self.search()), 1)
+                self.assertEqual(len(self.search()), expected_count)
+                transaction.set_rollback(True)
 
     def test_connection_filters(self):
 

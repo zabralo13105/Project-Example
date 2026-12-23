@@ -75,18 +75,6 @@ class FlightScheduleTests(TestCase):
             ]
         )
 
-    def test_repeat_generation(self):
-
-        self.generate()
-        self.generate()
-
-        self.assertEqual(
-            Flight.objects.filter(
-                schedule=self.schedule
-            ).count(),
-            2
-        )
-
     def test_disabling_schedule_preserves_existing_flights(self):
 
         self.generate()
@@ -230,22 +218,21 @@ class FlightScheduleTests(TestCase):
                     **self.data
                 )
 
-    def test_existing_flight_preserved(self):
+    def test_repeat_generation_preserves_existing_flights(self):
+        self.generate()
+
+        flights = Flight.objects.filter(schedule=self.schedule).order_by("departure_time")
+        expected = list(flights.values_list("pk", "status"))
+        self.assertEqual(len(expected), 2)
 
         self.generate()
 
-        flight = Flight.objects.filter(
-            schedule=self.schedule
-        ).earliest("departure_time")
-
+        self.assertEqual(list(flights.values_list("pk", "status")), expected)
+        flight = flights.first()
         flight.status = "cancelled"
         flight.save(update_fields=["status"])
+        expected[0] = (flight.pk, "cancelled")
 
         self.generate()
 
-        flight.refresh_from_db()
-
-        self.assertEqual(
-            flight.status,
-            "cancelled"
-        )
+        self.assertEqual(list(flights.values_list("pk", "status")), expected)
