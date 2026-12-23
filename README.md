@@ -52,16 +52,14 @@ flowchart LR
 - [ER-диаграмма](docs/database/ER.md)
 - [User Stories](docs/database/user_stories.md)
 - [Транзакции и условия отмены](docs/database/transactions.md)
+- [HTTP-интерфейсы](docs/web/http.md)
 
 ## Развёртывание проекта
 
 ### 1. Системные требования
 
-Необходимо установить:
-
-- Python 3.10 с поддержкой venv.
-- Docker.
-- Docker Compose.
+Для запуска нужны Docker и Docker Compose. Для локального запуска Django
+дополнительно нужен Python 3.10 с поддержкой `venv`.
 
 ### 2. Клонирование репозитория
 
@@ -70,21 +68,13 @@ git clone https://github.com/zabralo13105/Project-Example.git
 cd Project-Example
 ```
 
-Если готовая версия ещё находится в ветке feature/database:
+Если изменения Web ещё находятся в отдельной ветке, переключитесь на неё.
 
 ```bash
-git switch feature/database
+git switch feature/connecting-flights
 ```
 
-### 3. Настройка окружения Python
-
-```bash
-python3.10 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-```
-
-### 4. Настройка переменных окружения
+### 3. Настройка переменных окружения
 
 При первоначальном развёртывании:
 
@@ -106,29 +96,45 @@ POSTGRES_PORT=5433
 
 Файл .env не добавляется в репозиторий.
 
-### 5. Запуск PostgreSQL
+### 4. Запуск через Docker Compose
 
 ```bash
-sudo docker compose up -d db
+./scripts/deploy.sh
 ```
 
-Проверка готовности:
+Скрипт собирает образ Django, запускает `db` и `web` и ждёт готовности приложения.
+Контейнер `web` подключается к PostgreSQL по `db:5432`, применяет миграции,
+собирает статику в `/app/staticfiles` и запускает сервер разработки Django.
+Откройте [http://127.0.0.1:8000/](http://127.0.0.1:8000/).
+Состояние сервисов можно проверить командой `docker compose ps`.
+
+Порты на компьютере можно переопределить в `.env` через `DJANGO_HOST_PORT`
+и `POSTGRES_HOST_PORT`. По умолчанию это `8000` и `5433` соответственно.
+При запуске из `.venv` переменная `POSTGRES_PORT` должна совпадать с портом
+PostgreSQL на компьютере.
+
+### 5. Настройка окружения Python для локального запуска
 
 ```bash
-sudo docker compose exec db pg_isready
+python3.10 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-При наличии прав доступа к Docker можно выполнять
-команды без sudo.
+### 6. Локальный запуск Django
 
-### 6. Создание таблиц
+Если Django запущен через Docker Compose, сначала остановите контейнер `web`
+командой `docker compose stop web`, чтобы освободить порт `8000`.
 
 ```bash
+docker compose up -d db
+docker compose exec db pg_isready
 python manage.py migrate
+python manage.py runserver
 ```
 
-Структура базы данных создаётся автоматически
-на основании миграций Django.
+Выполните миграции после того, как `pg_isready` сообщит о готовности PostgreSQL.
+Приложение доступно по адресу [http://127.0.0.1:8000/](http://127.0.0.1:8000/).
 
 ### 7. Загрузка начальных данных
 
@@ -141,6 +147,9 @@ Demo Air, Sky Demo, расписания, цены и история броне�
 ```bash
 python manage.py seed_demo
 ```
+
+При запуске через Compose добавьте к командам этого раздела префикс
+`docker compose exec web`. Например, `docker compose exec web python manage.py seed_demo`.
 
 При первом запуске на пустой БД создаются:
 
@@ -183,16 +192,6 @@ python manage.py generate_flights --days 30
 временем прибытия переходят в `completed`, включая рейсы без расписания.
 Рейсы в полёте остаются в `scheduled`, отменённые сохраняют `cancelled`.
 Для продления горизонта и обновления статусов команду запускают повторно.
-
-### 8. Запуск приложения
-
-```bash
-python manage.py runserver
-```
-
-Приложение доступно по адресу:
-
-http://127.0.0.1:8000/
 
 ## Инструкция пользователя
 
@@ -246,8 +245,28 @@ python manage.py test
 Django создаёт отдельную тестовую базу данных.
 Основная база skybooking не изменяется.
 
-Автоматический запуск тестов также настроен
-в GitHub Actions.
+## CI и ручное развёртывание
+
+[GitHub Actions](.github/workflows/ci.yml) запускается при `push` и `pull_request`.
+Workflow выполняет `manage.py check` и все тесты с PostgreSQL 16, запускает
+`collectstatic`, проверяет непустые CSS приложения и Django Admin и собирает
+Docker-образ. Развёртывание запускается вручную через `scripts/deploy.sh`.
+
+```mermaid
+flowchart TD
+    subgraph ci[GitHub Actions CI]
+        event["push или pull_request"] --> django["manage.py check и тесты с PostgreSQL 16"]
+        django --> static["collectstatic и проверка CSS"]
+        static --> image["Сборка Docker-образа"]
+    end
+
+    subgraph deploy[Ручное развёртывание]
+        operator["Оператор запускает scripts/deploy.sh"] --> compose["Compose собирает образ и запускает db и web"]
+        compose --> db[("PostgreSQL и том postgres_data")]
+        db --> prep["Django применяет миграции и собирает статику"]
+        prep --> web["Django доступен на 127.0.0.1:8000"]
+    end
+```
 
 ## Проверка XML
 
@@ -303,12 +322,11 @@ ORDER BY b.id DESC;
 
 ## Остановка приложения
 
-Остановить Django с помощью Ctrl+C.
-
-Остановить PostgreSQL:
+Для запуска через Compose остановите оба сервиса.
 
 ```bash
-sudo docker compose stop db
+docker compose stop
 ```
 
-Данные сохраняются в Docker-томе postgres_data.
+При локальном запуске остановите Django с помощью `Ctrl+C`, затем выполните
+`docker compose stop db`. Данные сохраняются в Docker-томе `postgres_data`.
