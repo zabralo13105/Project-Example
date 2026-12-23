@@ -108,6 +108,17 @@ def create_itinerary(user, first_id, second_id):
     return itinerary
 
 
+def _validate_booking_for_cancellation(booking, flight, now):
+    if booking.status != "confirmed":
+        raise BookingError("Бронирование уже отменено")
+
+    if flight.departure_time <= now:
+        raise BookingError("Нельзя отменить бронь после вылета")
+
+    if booking.cancel_until <= now:
+        raise BookingError("Срок отмены бронирования истёк")
+
+
 @transaction.atomic
 def cancel_booking(user, booking_id):
 
@@ -138,22 +149,48 @@ def cancel_booking(user, booking_id):
     if booking is None:
         raise BookingError("Бронирование не найдено")
 
-    if booking.status != "confirmed":
-        raise BookingError("Бронирование уже отменено")
+    if booking.itinerary_id is not None:
+        raise BookingError("Маршрут можно отменить только целиком")
 
-    now = timezone.now()
-
-    if flight.departure_time <= now:
-        raise BookingError(
-            "Нельзя отменить бронь после вылета"
-        )
-
-    if booking.cancel_until <= now:
-        raise BookingError(
-            "Срок отмены бронирования истёк"
-        )
-
+    _validate_booking_for_cancellation(booking, flight, timezone.now())
     booking.status = "cancelled"
     booking.save(update_fields=["status"])
 
     return booking
+
+
+@transaction.atomic
+def cancel_itinerary(user, itinerary_id):
+    """Cancel both itinerary bookings in one transaction."""
+    if not user.is_authenticated:
+        raise BookingError("Необходимо авторизоваться")
+
+    itineraries = Itinerary.objects.filter(pk=itinerary_id, user=user)
+    if not itineraries.exists():
+        raise BookingError("Маршрут не найден")
+
+    # Read the flight IDs before locking anything to preserve lock order.
+    segments = Booking.objects.filter(itinerary_id=itinerary_id)
+    flight_ids = list(segments.values_list("flight_id", flat=True))
+    flights = Flight.objects.select_for_update().order_by("id").in_bulk(flight_ids)
+    itinerary = itineraries.select_for_update().first()
+    if itinerary is None:
+        raise BookingError("Маршрут не найден")
+
+    bookings = list(segments.select_for_update().order_by("id"))
+    if (
+        len(bookings) != 2
+        or {booking.flight_id for booking in bookings} != flights.keys()
+        or any(booking.user_id != user.pk for booking in bookings)
+    ):
+        raise BookingError("Некорректный состав маршрута")
+
+    now = timezone.now()
+    for booking in bookings:
+        _validate_booking_for_cancellation(booking, flights[booking.flight_id], now)
+
+    for booking in bookings:
+        booking.status = "cancelled"
+        booking.save(update_fields=["status"])
+
+    return itinerary

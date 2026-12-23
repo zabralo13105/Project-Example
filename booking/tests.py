@@ -1,7 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
+from queue import Queue
 from threading import Barrier
+from time import monotonic, sleep
 from unittest.mock import patch
-from django.db import IntegrityError, connections, transaction
+from django.db import IntegrityError, connection, connections, transaction
 from django.db.models.deletion import ProtectedError
 from django.test import TransactionTestCase
 from datetime import timedelta
@@ -13,11 +15,13 @@ from django.contrib.auth.models import AnonymousUser
 from django.utils import timezone
 
 from flights.models import Airline, Flight
+from flights.services import flight_queryset
 from .models import Booking, Itinerary
 from .services import (
     create_booking,
     create_itinerary,
     cancel_booking,
+    cancel_itinerary,
     validate_itinerary_segments,
     BookingError
 )
@@ -529,6 +533,104 @@ class CreateItineraryTests(TestCase):
         self.assertFalse(Itinerary.objects.exists())
 
 
+class CancelItineraryTests(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user, cls.other_user, cls.first = create_test_data()
+        cls.second = create_connecting_flight(cls.first)
+        cls.itinerary = create_itinerary(cls.user, cls.first.pk, cls.second.pk)
+        cls.first_booking = cls.itinerary.bookings.get(segment_order=1)
+        cls.second_booking = cls.itinerary.bookings.get(segment_order=2)
+
+    def assert_segment_state(self, statuses, seats):
+        self.assertTrue(Itinerary.objects.filter(pk=self.itinerary.pk).exists())
+        self.assertEqual(
+            list(self.itinerary.bookings.order_by("segment_order")
+                 .values_list("status", flat=True)),
+            statuses
+        )
+        self.assertEqual(
+            [flight_queryset().get(pk=flight.pk).seats_available
+             for flight in (self.first, self.second)],
+            seats
+        )
+
+    def test_cancellation_releases_both_seats(self):
+        self.assert_segment_state(["confirmed", "confirmed"], [0, 0])
+
+        self.assertEqual(
+            cancel_itinerary(self.user, self.itinerary.pk), self.itinerary
+        )
+
+        self.assert_segment_state(["cancelled", "cancelled"], [1, 1])
+
+    def test_other_user_cannot_cancel_itinerary(self):
+        with self.assertRaisesMessage(BookingError, "Маршрут не найден"):
+            cancel_itinerary(self.other_user, self.itinerary.pk)
+
+        self.assert_segment_state(["confirmed", "confirmed"], [0, 0])
+
+    def test_cancel_booking_rejects_each_segment(self):
+        for booking in (self.first_booking, self.second_booking):
+            with self.subTest(segment=booking.segment_order):
+                with self.assertRaisesMessage(
+                    BookingError, "Маршрут можно отменить только целиком"
+                ):
+                    cancel_booking(self.user, booking.pk)
+
+        self.assert_segment_state(["confirmed", "confirmed"], [0, 0])
+
+    def test_cannot_cancel_if_one_segment_is_already_cancelled(self):
+        Booking.objects.filter(pk=self.second_booking.pk).update(status="cancelled")
+
+        with self.assertRaisesMessage(BookingError, "Бронирование уже отменено"):
+            cancel_itinerary(self.user, self.itinerary.pk)
+
+        self.assert_segment_state(["confirmed", "cancelled"], [0, 1])
+
+    def test_cannot_cancel_at_departure_time(self):
+        now = timezone.now()
+        Flight.objects.filter(pk=self.first.pk).update(departure_time=now)
+
+        with patch("booking.services.timezone.now", return_value=now):
+            with self.assertRaisesMessage(
+                BookingError, "Нельзя отменить бронь после вылета"
+            ):
+                cancel_itinerary(self.user, self.itinerary.pk)
+
+        self.assert_segment_state(["confirmed", "confirmed"], [0, 0])
+
+    def test_cannot_cancel_at_second_segments_saved_deadline(self):
+        Flight.objects.filter(pk=self.second.pk).update(cancellation_hours=0)
+
+        with patch(
+            "booking.services.timezone.now", return_value=self.second_booking.cancel_until
+        ):
+            with self.assertRaisesMessage(
+                BookingError, "Срок отмены бронирования истёк"
+            ):
+                cancel_itinerary(self.user, self.itinerary.pk)
+
+        self.assert_segment_state(["confirmed", "confirmed"], [0, 0])
+
+    def test_second_update_failure_rolls_back_first_update(self):
+        save = Booking.save
+
+        def save_with_invalid_second_status(booking, *args, **kwargs):
+            if booking.pk == self.second_booking.pk:
+                first = Booking.objects.get(pk=self.first_booking.pk)
+                self.assertEqual(first.status, "cancelled")
+                booking.status = "invalid"
+            return save(booking, *args, **kwargs)
+
+        with patch.object(Booking, "save", new=save_with_invalid_second_status):
+            with self.assertRaisesMessage(IntegrityError, "booking_valid_status"):
+                cancel_itinerary(self.user, self.itinerary.pk)
+
+        self.assert_segment_state(["confirmed", "confirmed"], [0, 0])
+
+
 class ConcurrentBookingTests(TransactionTestCase):
 
     def setUp(self):
@@ -578,3 +680,109 @@ class ConcurrentBookingTests(TransactionTestCase):
             ).count(),
             1
         )
+
+
+class ConcurrentItineraryBookingTests(TransactionTestCase):
+
+    def setUp(self):
+        self.alex, self.maria, self.first = create_test_data()
+        self.shared = create_connecting_flight(self.first)
+
+    def wait_for_lock(self, worker_pid, pending):
+        """Check that the worker is waiting for this transaction in PostgreSQL."""
+        deadline = monotonic() + 10
+        with connection.cursor() as cursor:
+            while monotonic() < deadline:
+                cursor.execute(
+                    "SELECT pg_backend_pid() = ANY(pg_blocking_pids(%s))",
+                    [worker_pid]
+                )
+                if cursor.fetchone()[0]:
+                    return
+                if pending.done():
+                    pending.result()
+                    self.fail("The second purchase did not wait for the first")
+                sleep(0.01)
+        self.fail("Timed out waiting for the competing purchase to block")
+
+    def assert_last_seat_race(self, first_purchase, second_purchase):
+        worker_pid = Queue()
+
+        def compete():
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid()")
+                    worker_pid.put(cursor.fetchone()[0])
+                second_purchase()
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            # Keep the first purchase uncommitted until the other session waits.
+            with transaction.atomic():
+                first_purchase()
+                pending = executor.submit(compete)
+                self.wait_for_lock(worker_pid.get(timeout=10), pending)
+
+            with self.assertRaisesMessage(BookingError, "Нет свободных мест"):
+                pending.result(timeout=10)
+
+        flights = flight_queryset()
+        self.assertEqual(flights.get(pk=self.shared.pk).seats_available, 0)
+        self.assertFalse(flights.filter(seats_available__lt=0).exists())
+
+    def assert_only_alex_itinerary(self):
+        itinerary = Itinerary.objects.get()
+        self.assertEqual(itinerary.user_id, self.alex.id)
+        self.assertEqual(Booking.objects.count(), 2)
+        segments = itinerary.bookings.order_by("segment_order").values_list(
+            "user_id", "flight_id", "segment_order", "status"
+        )
+        self.assertEqual(
+            list(segments),
+            [
+                (self.alex.id, self.first.id, 1, "confirmed"),
+                (self.alex.id, self.shared.id, 2, "confirmed"),
+            ]
+        )
+
+    def test_two_itineraries_compete_for_last_seat(self):
+        other_first = Flight.objects.create(
+            airline=self.first.airline,
+            flight_number="DA103",
+            departure_city="Самара",
+            departure_airport="KUF",
+            arrival_city=self.first.arrival_city,
+            arrival_airport=self.first.arrival_airport,
+            departure_time=self.first.departure_time,
+            arrival_time=self.first.arrival_time,
+            price=self.first.price,
+            total_seats=1
+        )
+        self.assert_last_seat_race(
+            lambda: create_itinerary(self.alex, self.first.id, self.shared.id),
+            lambda: create_itinerary(self.maria, other_first.id, self.shared.id)
+        )
+        self.assert_only_alex_itinerary()
+        self.assertEqual(flight_queryset().get(pk=other_first.pk).seats_available, 1)
+
+    def test_direct_booking_wins_last_seat(self):
+        self.assert_last_seat_race(
+            lambda: create_booking(self.maria, self.shared.id),
+            lambda: create_itinerary(self.alex, self.first.id, self.shared.id)
+        )
+        self.assertFalse(Itinerary.objects.exists())
+        booking = Booking.objects.get()
+        self.assertEqual(booking.user_id, self.maria.id)
+        self.assertEqual(booking.flight_id, self.shared.id)
+        self.assertEqual(booking.status, "confirmed")
+        self.assertIsNone(booking.itinerary_id)
+        self.assertIsNone(booking.segment_order)
+        self.assertEqual(flight_queryset().get(pk=self.first.pk).seats_available, 1)
+
+    def test_itinerary_wins_last_seat_against_direct_booking(self):
+        self.assert_last_seat_race(
+            lambda: create_itinerary(self.alex, self.first.id, self.shared.id),
+            lambda: create_booking(self.maria, self.shared.id)
+        )
+        self.assert_only_alex_itinerary()
