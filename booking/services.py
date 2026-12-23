@@ -3,7 +3,7 @@ from django.utils import timezone
 
 from flights.connections import is_valid_connection
 from flights.models import Flight
-from .models import Booking
+from .models import Booking, Itinerary
 
 
 class BookingError(Exception):
@@ -23,13 +23,17 @@ def _validate_flight_for_booking(flight, now):
 
 def validate_itinerary_segments(first_id, second_id):
     """Return both flights in travel order without reserving seats."""
+    return _get_validated_segments(first_id, second_id, Flight.objects.all())
+
+
+def _get_validated_segments(first_id, second_id, queryset):
     if type(first_id) is not int or type(second_id) is not int:
         raise BookingError("Некорректный идентификатор рейса")
 
     if first_id == second_id:
         raise BookingError("Для пересадки нужны два разных рейса")
 
-    flights = Flight.objects.in_bulk([first_id, second_id])
+    flights = queryset.in_bulk([first_id, second_id])
     first = flights.get(first_id)
     second = flights.get(second_id)
 
@@ -43,18 +47,7 @@ def validate_itinerary_segments(first_id, second_id):
     return first, second
 
 
-@transaction.atomic
-def create_booking(user, flight_id):
-
-    if not user.is_authenticated:
-        raise BookingError("Необходимо авторизоваться")
-
-    flight = Flight.objects.select_for_update().filter(
-        id=flight_id
-    ).first()
-
-    _validate_flight_for_booking(flight, timezone.now())
-
+def _check_availability(user, flight):
     confirmed_bookings = Booking.objects.filter(
         flight=flight,
         status="confirmed"
@@ -66,13 +59,53 @@ def create_booking(user, flight_id):
     if confirmed_bookings.count() >= flight.total_seats:
         raise BookingError("Нет свободных мест")
 
+
+def _create_confirmed_booking(user, flight, *, itinerary=None, segment_order=None):
     return Booking.objects.create(
         user=user,
         flight=flight,
+        itinerary=itinerary,
+        segment_order=segment_order,
         price=flight.price,
-	cancel_until=flight.cancellation_deadline,
+        cancel_until=flight.cancellation_deadline,
         status="confirmed"
     )
+
+
+@transaction.atomic
+def create_booking(user, flight_id):
+
+    if not user.is_authenticated:
+        raise BookingError("Необходимо авторизоваться")
+
+    flight = Flight.objects.select_for_update().filter(
+        id=flight_id
+    ).first()
+
+    _validate_flight_for_booking(flight, timezone.now())
+    _check_availability(user, flight)
+    return _create_confirmed_booking(user, flight)
+
+
+@transaction.atomic
+def create_itinerary(user, first_id, second_id):
+    """Book both flights in travel order, or roll back the entire purchase."""
+    if not user.is_authenticated:
+        raise BookingError("Необходимо авторизоваться")
+
+    # Lock by ID to avoid deadlocks, then validate in travel order.
+    flights = Flight.objects.select_for_update().order_by("id")
+    segments = _get_validated_segments(first_id, second_id, flights)
+    for flight in segments:
+        _check_availability(user, flight)
+
+    itinerary = Itinerary.objects.create(user=user)
+    for order, flight in enumerate(segments, start=1):
+        _create_confirmed_booking(
+            user, flight, itinerary=itinerary, segment_order=order
+        )
+
+    return itinerary
 
 
 @transaction.atomic

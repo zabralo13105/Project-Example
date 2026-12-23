@@ -9,12 +9,14 @@ from decimal import Decimal
 
 from django.test import TestCase
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AnonymousUser
 from django.utils import timezone
 
 from flights.models import Airline, Flight
 from .models import Booking, Itinerary
 from .services import (
     create_booking,
+    create_itinerary,
     cancel_booking,
     validate_itinerary_segments,
     BookingError
@@ -436,6 +438,95 @@ class ItinerarySegmentValidationTests(TestCase):
                 self.assert_rejected(
                     self.first.id, self.second.id, "Некорректная пересадка"
                 )
+
+
+class CreateItineraryTests(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user, cls.other_user, cls.first = create_test_data()
+        cls.second = create_connecting_flight(cls.first)
+
+    def assert_rejected(self, message):
+        before = list(Booking.objects.values())
+        with self.assertRaisesMessage(BookingError, message):
+            create_itinerary(self.user, self.first.id, self.second.id)
+        self.assertFalse(Itinerary.objects.exists())
+        self.assertCountEqual(Booking.objects.values(), before)
+
+    def test_purchase_preserves_travel_order_and_segment_terms(self):
+        # A later-added flight departs before the existing connection.
+        self.first.pk = None
+        self.first.flight_number = "DA103"
+        self.first.save()
+        self.assertGreater(self.first.id, self.second.id)
+
+        itinerary = create_itinerary(self.user, self.first.id, self.second.id)
+
+        self.assertEqual(Itinerary.objects.get(user=self.user), itinerary)
+        self.assertEqual(Booking.objects.count(), 2)
+        Flight.objects.filter(pk__in=[self.first.pk, self.second.pk]).update(
+            price=Decimal("9000.00"), cancellation_hours=0
+        )
+        segments = list(itinerary.bookings.order_by("segment_order"))
+        self.assertEqual(len(segments), 2)
+        for order, flight in enumerate((self.first, self.second), start=1):
+            booking = segments[order - 1]
+            self.assertEqual(booking.segment_order, order)
+            self.assertEqual(booking.flight_id, flight.id)
+            self.assertEqual(booking.user_id, self.user.id)
+            self.assertEqual(booking.status, "confirmed")
+            self.assertEqual(booking.price, flight.price)
+            self.assertEqual(booking.cancel_until, flight.cancellation_deadline)
+
+    def test_anonymous_user_cannot_purchase(self):
+        with self.assertRaisesMessage(BookingError, "Необходимо авторизоваться"):
+            create_itinerary(AnonymousUser(), self.first.id, self.second.id)
+        self.assertFalse(Itinerary.objects.exists())
+        self.assertFalse(Booking.objects.exists())
+
+    def test_rechecks_connection_after_preview(self):
+        validate_itinerary_segments(self.first.id, self.second.id)
+        Flight.objects.filter(pk=self.second.pk).update(departure_airport="KJA")
+        self.assert_rejected("Некорректная пересадка")
+
+    def test_rechecks_flight_status_after_preview(self):
+        validate_itinerary_segments(self.first.id, self.second.id)
+        Flight.objects.filter(pk=self.first.pk).update(status="cancelled")
+        self.assert_rejected("Рейс недоступен для бронирования")
+
+    def test_first_flight_full(self):
+        create_booking(self.other_user, self.first.id)
+        self.assert_rejected("Нет свободных мест")
+
+    def test_second_flight_fills_after_preview(self):
+        validate_itinerary_segments(self.first.id, self.second.id)
+        create_booking(self.other_user, self.second.id)
+        self.assert_rejected("Нет свободных мест")
+
+    def test_duplicate_on_second_flight_even_with_spare_seats(self):
+        Flight.objects.filter(pk=self.second.pk).update(total_seats=2)
+        create_booking(self.user, self.second.id)
+        self.assert_rejected("У вас уже есть бронирование")
+
+    def test_second_insert_failure_rolls_back_first_booking_and_itinerary(self):
+        create = Booking.objects.create
+
+        def create_with_invalid_second_price(**kwargs):
+            if kwargs["segment_order"] == 2:
+                first = Booking.objects.get(itinerary=kwargs["itinerary"])
+                self.assertEqual(first.flight_id, self.first.id)
+                kwargs["price"] = Decimal("-1.00")
+            return create(**kwargs)
+
+        with patch.object(
+            Booking.objects, "create", side_effect=create_with_invalid_second_price
+        ):
+            with self.assertRaisesMessage(IntegrityError, "booking_price_positive"):
+                create_itinerary(self.user, self.first.id, self.second.id)
+
+        self.assertFalse(Booking.objects.exists())
+        self.assertFalse(Itinerary.objects.exists())
 
 
 class ConcurrentBookingTests(TransactionTestCase):
